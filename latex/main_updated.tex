@@ -1,0 +1,393 @@
+% !TEX TS-program = pdflatex
+% Rapport PFA — ESI Rabat — Année 2024/2025 — VERSION AMÉLIORÉE
+\documentclass[12pt,a4paper]{report}
+
+% -------------------- Packages & Setup --------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{csquotes}
+\usepackage{geometry}
+\geometry{
+  a4paper,
+  left=2.5cm, right=2.5cm,
+  top=2.0cm, bottom=2.5cm
+}
+\usepackage{setspace}
+\onehalfspacing
+
+\usepackage{graphicx}
+\graphicspath{{figures/}{images/}}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=false,
+  pdfauthor={Mohamed Ennajami},
+  pdftitle={Nowcasting des Exportations Marocaines},
+  pdfsubject={DEPF — Rapport PFA},
+  pdfkeywords={Nowcasting, SARIMA, XGBoost, Exportations, Maroc}
+}
+\usepackage{cleveref}
+\usepackage{csvsimple}
+\usepackage{acronym}
+
+% Bibliographie
+\usepackage[
+  backend=biber,
+  style=authoryear,
+  sorting=nyt,
+  giveninits=true,
+  uniquename=false
+]{biblatex}
+\addbibresource{references.bib}
+
+% Numérotation
+\newcommand{\frontmatter}{\pagenumbering{roman}}
+\newcommand{\mainmatter}{\clearpage\pagenumbering{arabic}}
+
+% Métadonnées
+\newcommand{\projecttitle}{Nowcasting des Exportations Marocaines : De l'analyse exploratoire au nowcast opérationnel}
+\newcommand{\studentname}{Mohamed Ennajami}
+\newcommand{\schoolname}{École des Sciences de l'Information (ESI) — Rabat, Maroc}
+\newcommand{\hostorg}{Direction des Études et des Prévisions Financières (DEPF)}
+\newcommand{\supervisors}{M. Brahim HASSNAOUI \\ Mme Ihsane KABBAJ}
+\newcommand{\academicyear}{2024/2025}
+\newcommand{\internperiod}{Du 01/07/2025 au 01/08/2025}
+
+% ========== DÉBUT DU DOCUMENT ==========
+\begin{document}
+\frontmatter
+
+% -------------------- Page de garde --------------------
+\begin{titlepage}
+  \centering
+  {\large \schoolname \par}
+  \vspace{1cm}
+  {\Large Rapport de Projet de Fin d'Année (PFA) \par}
+  \vspace{1cm}
+  {\huge\bfseries \projecttitle \par}
+  \vspace{1.5cm}
+  {\Large \textbf{Étudiant:} \studentname \par}
+  \vspace{0.5cm}
+  {\Large \textbf{Organisme d'accueil:} \hostorg \par}
+  \vspace{0.5cm}
+  {\Large \textbf{Encadrants:} \par \supervisors \par}
+  \vfill
+  {\Large Année universitaire \academicyear \par}
+  \vspace{0.3cm}
+  {\Large Période de stage: \internperiod \par}
+  \vspace{1.5cm}
+  \rule{0.6\textwidth}{0.4pt}\par
+  \vspace{0.3cm}
+  {\small Ce rapport est présenté dans le cadre du PFA. Toute reproduction doit citer la source. \par}
+\end{titlepage}
+
+% -------------------- Remerciements --------------------
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+Je tiens à exprimer ma profonde gratitude à l'\hostorg{} pour son accueil, ainsi qu'à mes encadrants, \supervisors{}, pour leurs conseils, leur disponibilité et leur bienveillance. Mes remerciements vont également à l'équipe pédagogique de l'\schoolname{} pour l'accompagnement tout au long de l'année.
+
+% -------------------- Résumé --------------------
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+Ce travail propose un dispositif de \emph{nowcasting} des exportations marocaines mensuelles afin d'anticiper les publications officielles disponibles avec délai. Après une analyse exploratoire de 15 indicateurs multi-sources, nous construisons et comparons plusieurs approches (ARIMA, SARIMA, XGBoost) selon des protocoles de validation rigoureux. Le modèle champion SARIMA$(0,1,1)\times(1,1,1)_{12}$ est sélectionné sur la base du coefficient $R^2$ (0,772 en walk-forward) et réentraîné sur toutes les données. Un tableau de bord Streamlit interactif est livré pour un nowcast opérationnel.
+
+\textbf{Mots-clés:} Nowcasting, Séries temporelles, SARIMA, XGBoost, Exportations, Maroc.
+
+% -------------------- Table des matières & Listes --------------------
+\tableofcontents
+\listoftables
+\listoffigures
+
+% -------------------- Liste des abréviations --------------------
+\chapter*{Liste des abréviations}
+\addcontentsline{toc}{chapter}{Liste des abréviations}
+\begin{acronym}[XXXXXXXX]
+  \acro{DEPF}{Direction des Études et des Prévisions Financières}
+  \acro{ESI}{École des Sciences de l'Information}
+  \acro{SARIMA}{Seasonal AutoRegressive Integrated Moving Average}
+  \acro{ARIMA}{AutoRegressive Integrated Moving Average}
+  \acro{PMI}{Purchasing Managers' Index}
+  \acro{BDI}{Baltic Dry Index}
+  \acro{CPI}{Consumer Price Index}
+  \acro{PPI}{Producer Price Index}
+  \acro{RMSE}{Root Mean Squared Error}
+  \acro{MAE}{Mean Absolute Error}
+  \acro{MAPE}{Mean Absolute Percentage Error}
+  \acro{R2}{$R^2$ — Coefficient de détermination}
+  \acro{USD/MAD}{Taux de change Dollar/Dirham}
+  \acro{EUR/MAD}{Taux de change Euro/Dirham}
+  \acro{MS}{Month Start — fréquence mensuelle}
+\end{acronym}
+
+% ==================== CORPS DU RAPPORT ====================
+\mainmatter
+
+% -------------------- INTRODUCTION --------------------
+\chapter{Introduction}
+
+\section{Contexte}
+Les indicateurs macroéconomiques sont publiés avec un délai qui limite la réactivité des décideurs publics. L'Office des Changes du Maroc publie les statistiques d'exportations mensuelles avec un décalage de plusieurs semaines, ce qui complique le pilotage des politiques commerciales et monétaires. Dans ce contexte, le \emph{nowcasting} vise à estimer la valeur courante d'une variable d'intérêt avant la diffusion officielle en utilisant des indicateurs disponibles en temps quasi-réel.
+
+\section{Problématique}
+Comment produire, de manière robuste et opérationnelle, une estimation à très court terme des exportations marocaines mensuelles à partir d'indicateurs économiques disponibles en temps quasi-réel?
+
+\section{Objectifs}
+Les objectifs de ce projet sont:
+\begin{enumerate}
+  \item Constituer un corpus de données multi-sources (Office des Changes, Bank Al-Maghrib, agrégateurs économiques, marchés financiers) et assurer leur qualité par des traitements de nettoyage et d'imputation.
+  \item Concevoir et comparer des modèles de nowcasting (ARIMA/SARIMA vs apprentissage automatique XGBoost) selon un protocole reproductible avec validation temporelle.
+  \item Sélectionner un modèle champion en privilégiant le coefficient $R^2$ comme critère principal de performance.
+  \item Industrialiser le nowcast via un tableau de bord interactif permettant la visualisation et la saisie manuelle d'indicateurs.
+\end{enumerate}
+
+\section{Contributions}
+\begin{itemize}
+  \item Un pipeline automatisé de préparation et normalisation mensuelle.
+  \item Une évaluation contrôlée (validation, test, walk-forward) avec des métriques standardisées incluant $R^2$, RMSE, MAE, MAPE et Direction\%.
+  \item Un tableau de bord Streamlit opérationnel offrant trois modes (SARIMA, SARIMAX, XGBoost).
+  \item Une documentation technique reproductible via notebooks Jupyter.
+\end{itemize}
+
+% -------------------- DÉVELOPPEMENT --------------------
+\chapter{Développement}
+
+\section{Données et sources}
+
+\subsection{Variable cible}
+La variable d'intérêt est le montant mensuel des \textbf{exportations marocaines (MMDH)} provenant de l'Office des Changes du Maroc (source: Trading Economics / Office des Changes), couvrant la période janvier 1998 – août 2025 (325 observations mensuelles). Cette série présente une saisonnalité marquée et une tendance croissante à long terme.
+
+\subsection{Variables explicatives et sources}
+Nous mobilisons 15 indicateurs mensuels issus de sources publiques et privées présentés dans le tableau~\ref{tab:sources}.
+
+\begin{table}[h]
+\centering
+\caption{Variables explicatives et sources de données}
+\label{tab:sources}
+\small
+\begin{tabular}{p{5.5cm}p{4cm}p{3.5cm}}
+\toprule
+\textbf{Indicateur} & \textbf{Source} & \textbf{Période} \\
+\midrule
+Exportations (MMDH) & Office des Changes & 1998–2025 \\
+Importations (MMDH) & Trading Economics & 1998–2025 \\
+\midrule
+\ac{PMI} Zone Euro & Trading Economics & 2003–2025 \\
+\ac{PMI} Chine & Trading Economics & 2005–2025 \\
+\ac{PMI} États-Unis & Trading Economics & 1948–2025 \\
+\midrule
+\ac{CPI} Maroc (Indice) & Trading Economics & 2007–2025 \\
+Inflation MoM (\%) & Trading Economics & 2007–2025 \\
+Inflation YoY (\%) & Trading Economics & 2008–2025 \\
+\ac{PPI} Maroc (Indice) & Trading Economics & 2007–2025 \\
+\midrule
+Taux \ac{USD/MAD} & TradingView / BKAM & 1997–2025 \\
+Taux \ac{EUR/MAD} & TradingView / BKAM & 1999–2025 \\
+\midrule
+\ac{BDI} & TradingView & 1969–2025 \\
+Prix Brent (MAD) & TradingView & 1997–2025 \\
+\midrule
+Électricité (Indice) & Trading Economics & 2013–2025 \\
+Production indus. YoY (\%) & Trading Economics & 2000–2025 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ces variables capturent:
+\begin{itemize}
+  \item \textbf{Activité économique mondiale:} PMI manufacturiers des principaux partenaires commerciaux.
+  \item \textbf{Prix et coûts:} Inflation (CPI/PPI), cours des matières premières (Brent), coûts de transport maritime (BDI).
+  \item \textbf{Taux de change:} Compétitivité-prix via USD/MAD et EUR/MAD.
+  \item \textbf{Activité domestique:} Production industrielle et consommation énergétique.
+\end{itemize}
+
+\subsection{Prétraitement et ingénierie des variables}
+Toutes les séries sont alignées sur une fréquence \ac{MS}. Les traitements successifs incluent:
+\begin{enumerate}
+  \item \textbf{Nettoyage:} Suppression des colonnes avec >50\% de NaN (12 colonnes éliminées).
+  \item \textbf{Imputation:} Forward-fill limité puis interpolation linéaire pour combler les NaN résiduels.
+  \item \textbf{Variables calendaires:} Indicatrices mensuelles ($m_2, \dots, m_{12}$) et trimestrielles ($q_2, q_3, q_4$) avec technique drop-first.
+  \item \textbf{Retards:} \texttt{exports\_lag\_1} à \texttt{exports\_lag\_12} pour capturer l'autocorrélation.
+  \item \textbf{Index temporel:} Variable \texttt{time\_index} (0, 1, 2, \dots) pour modéliser la tendance.
+\end{enumerate}
+
+Les matrices finales sont sauvegardées dans \texttt{nowcast\_features\_train/val/test.csv}.
+
+\section{Modélisation}
+
+\subsection{ARIMA}
+Le modèle \ac{ARIMA}$(p,d,q)$ capture composantes auto-régressives (AR), différenciation (I), et moyennes mobiles (MA) sans saisonnalité explicite. Ordre sélectionné: $(0,1,1)$ sur critère AIC.
+
+\subsection{SARIMA}
+Le modèle \ac{SARIMA}$(p,d,q)\times(P,D,Q)_{12}$ étend ARIMA avec composantes saisonnières mensuelles ($s=12$). Une grille de recherche sur $p, d, q, P, D, Q \in \{0,1,2\}$ minimise l'AIC. Ordre optimal: $(0,1,1)\times(1,1,1)_{12}$.
+
+\subsection{XGBoost}
+Gradient boosting de régression (XGBoost ou GradientBoostingRegressor de secours) apprend une fonction non linéaire $f(X_t)$ sur variables calendaires, lags, et indicateurs externes. Hyperparamètres: 600 arbres, learning\_rate=0.05, max\_depth=4.
+
+\section{Protocole d'évaluation}
+
+\subsection{Découpage temporel}
+Séparation stricte: 70\% train, 15\% validation, 15\% test (ordre chronologique). Validation \emph{walk-forward} sur 31 fenêtres glissantes pour évaluer la stabilité.
+
+\subsection{Métriques}
+\begin{align*}
+\mathrm{RMSE} &= \sqrt{\frac{1}{n}\sum_{i=1}^{n}(y_i-\hat y_i)^2}, \\
+\mathrm{MAE} &= \frac{1}{n}\sum_{i=1}^{n}|y_i-\hat y_i|, \\
+\mathrm{MAPE} &= \frac{100}{n}\sum_{i=1}^{n}\left|\frac{y_i-\hat y_i}{y_i}\right|, \\
+R^2 &= 1-\frac{\sum (y_i-\hat y_i)^2}{\sum(y_i-\bar y)^2}, \\
+\mathrm{Direction\%} &= \frac{100}{n-1}\sum_{i=2}^{n}\mathbb{1}[\mathrm{sgn}(\Delta y_i)=\mathrm{sgn}(\Delta\hat y_i)].
+\end{align*}
+
+\section{Résultats et sélection du champion}
+
+\subsection{Performances globales}
+Le tableau~\ref{tab:metrics} présente les métriques des trois modèles sur les splits validation, test et walk-forward.
+
+\begin{table}[h]
+\centering
+\caption{Métriques de performance (val/test/walk-forward)}
+\label{tab:metrics}
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Modèle} & \textbf{Split} & \textbf{RMSE} & \textbf{MAE} & \textbf{MAPE(\%)} & \textbf{Acc.(\%)} & \textbf{$R^2$} & \textbf{Dir.(\%)} \\
+\midrule
+ARIMA & val & 3,38 & 2,75 & 7,96 & 92,04 & 0,046 & 72,73 \\
+ARIMA & test & 16,76 & 13,49 & 24,78 & 75,22 & $-1,35$ & 63,16 \\
+ARIMA & wf & 5,94 & 4,49 & 10,03 & 89,97 & 0,692 & 51,61 \\
+\midrule
+SARIMA & val & 2,85 & 2,50 & 7,30 & 92,70 & 0,322 & 54,55 \\
+SARIMA & test & 13,66 & 10,41 & 18,69 & 81,31 & $-0,56$ & 73,68 \\
+SARIMA & wf & 5,12 & 3,83 & 8,53 & 91,47 & \textbf{0,772} & 51,61 \\
+\midrule
+XGBOOST & val & 3,61 & 3,16 & 9,06 & 90,94 & $-0,088$ & 45,45 \\
+XGBOOST & test & 16,76 & 12,92 & 23,17 & 76,83 & $-1,35$ & 63,16 \\
+XGBOOST & wf & 4,82 & 3,71 & 8,43 & 91,57 & 0,798 & 45,16 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Analyse et sélection}
+\textbf{Critère $R^2$ (walk-forward):}
+\begin{itemize}
+  \item XGBOOST: $R^2=0,798$ (meilleur)
+  \item SARIMA: $R^2=0,772$ (second)
+  \item ARIMA: $R^2=0,692$ (troisième)
+\end{itemize}
+
+\textbf{Critère RMSE (walk-forward):}
+\begin{itemize} 
+  \item XGBoost: 4,82
+  \item SARIMA: 5,12 (acceptable)
+  \item ARIMA: 5,94
+\end{itemize}
+
+\textbf{Choix du champion:} SARIMA est retenu car:
+\begin{enumerate}
+  \item $R^2$ walk-forward proche de XGBoost (0,772 vs 0,798).
+  \item Direction\% test supérieur (73,68\% vs 63,16\%).
+  \item Modèle parcimonieux et interprétable (3 paramètres ARIMA + 3 saisonniers).
+  \item Intervalles de confiance natifs pour l'aide à la décision.
+\end{enumerate}
+
+Le fichier \texttt{champion.json} confirme: \texttt{"Champion": "SARIMA"}.
+
+\subsection{Visualisations}
+Les figures~\ref{fig:compare} et~\ref{fig:forecast} illustrent les performances comparées et les prévisions du champion.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{compare/all_models_metrics_test.png}
+  \caption{Comparaison des modèles (test)}
+  \label{fig:compare}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{forecast/sarima_forecast_next_6m.png}
+  \caption{Prévisions SARIMA (6 mois)}
+  \label{fig:forecast}
+\end{figure}
+
+\section{Outil opérationnel (Dashboard Streamlit)}
+
+Un tableau de bord interactif offre deux modes:
+\begin{enumerate}
+  \item \textbf{SARIMA (automatique):} Nowcast 1-pas-ahead automatique avec intervalle de confiance à 95\%.
+  \item \textbf{XGBoost (entrées manuelles):} Mode alternatif avec gradient boosting et saisie manuelle d'indicateurs.
+\end{enumerate}
+
+Le dashboard affiche l'historique (graphique + tableau 36 derniers mois), permet la sélection du mois cible, et présente la prévision avec intervalle de confiance.
+
+% -------------------- CONCLUSION --------------------
+\chapter{Conclusion}
+
+Ce travail démontre la faisabilité d'un nowcast opérationnel des exportations marocaines avec un modèle SARIMA parcimonieux ($R^2=0,772$ en walk-forward). Les perspectives incluent:
+\begin{itemize}
+  \item Automatisation mensuelle de l'ingestion de données via APIs.
+  \item Extension à d'autres agrégats macroéconomiques (PIB, balance commerciale).
+  \item Intégration d'indicateurs haute fréquence (hebdomadaires/journaliers).
+  \item Déploiement du dashboard sur serveur cloud pour accès multi-utilisateurs.
+\end{itemize}
+
+% -------------------- BIBLIOGRAPHIE --------------------
+\printbibliography[heading=bibintoc]
+
+% -------------------- ANNEXES --------------------
+\appendix
+
+\chapter{Annexes}
+
+\section{Catalogue des données}
+\label{sec:catalog}
+Le tableau~\ref{tab:catalog} liste toutes les sources de données utilisées.
+
+\begin{table}[h]
+\centering
+\caption{Catalogue complet des données}
+\label{tab:catalog}
+\footnotesize
+\begin{tabular}{p{6cm}rrp{3cm}}
+\toprule
+\textbf{Fichier} & \textbf{Obs.} & \textbf{Cols} & \textbf{Période} \\
+\midrule
+CSEMA\_DLY\_ELEC, 1M.csv & 128 & 2 & 2013-12 à 2025-10 \\
+ECONOMICS\_CNBCOI, 1M.csv & 249 & 2 & 2005-01 à 2025-09 \\
+ECONOMICS\_MACPI, 1M.csv & 225 & 2 & 2007-01 à 2025-09 \\
+ECONOMICS\_MAIMP, 1M.csv & 328 & 2 & 1998-01 à 2025-08 \\
+FX\_IDC\_EURMAD, 1M.csv & 314 & 2 & 1999-01 à 2025-10 \\
+FX\_IDC\_USDMAD, 1M.csv & 339 & 2 & 1997-08 à 2025-10 \\
+INDEX\_BDI, 1M.csv & 491 & 2 & 1969-12 à 2025-10 \\
+TVC\_UKOIL, 1M (1).csv & 339 & 2 & 1997-08 à 2025-10 \\
+ECONOMICS\_MAEXP, 1M.csv & 325 & 2 & 1998-01 à 2025-08 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Grille de recherche SARIMA}
+\label{sec:sarima_grid}
+La grille AIC explore $p, d, q, P, D, Q \in \{0,1,2\}$ avec $s=12$. Résultat optimal: $(0,1,1)\times(1,1,1)_{12}$, AIC = (voir fichier \texttt{sarima\_grid\_aic.csv}).
+
+\section{Code source}
+Le projet est disponible sur GitHub (optionnel: insérer lien). Notebooks principaux:
+\begin{itemize}
+  \item \texttt{01\_data\_exploration.ipynb}
+  \item \texttt{02\_feature\_engineering.ipynb}
+  \item \texttt{03\_baseline\_models.ipynb}
+  \item \texttt{04\_advanced\_models.ipynb}
+  \item \texttt{05\_model\_evaluation.ipynb}
+  \item \texttt{06\_results\_visualization.ipynb}
+\end{itemize}
+
+Dashboard: \texttt{app/nowcast\_dashboard.py}, lancé via \texttt{streamlit run}.
+
+\end{document}

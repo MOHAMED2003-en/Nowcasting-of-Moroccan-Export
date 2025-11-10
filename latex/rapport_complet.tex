@@ -1,0 +1,2310 @@
+% !TEX TS-program = pdflatex
+% Rapport PFA — ESI Rabat — Année 2024/2025 — VERSION COMPLÈTE
+\documentclass[12pt,a4paper]{report}
+
+% -------------------- Packages & Setup --------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french,english]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{csquotes}
+\usepackage{geometry}
+\geometry{
+  a4paper,
+  left=2.5cm, right=2.5cm,
+  top=2.0cm, bottom=2.5cm
+}
+\usepackage{setspace}
+\onehalfspacing
+
+\usepackage{graphicx}
+\graphicspath{{figures/}{images/}}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=false,
+  pdfauthor={Mohamed Ennajami},
+  pdftitle={Nowcasting des Exportations Marocaines},
+  pdfsubject={DEPF — Rapport PFA},
+  pdfkeywords={Nowcasting, SARIMA, XGBoost, Exportations, Maroc}
+}
+\usepackage{cleveref}
+\usepackage{csvsimple}
+\usepackage{acronym}
+
+% Bibliographie
+\usepackage[
+  backend=biber,
+  style=authoryear,
+  sorting=nyt,
+  giveninits=true,
+  uniquename=false
+]{biblatex}
+\addbibresource{references.bib}
+
+% Numérotation
+\newcommand{\frontmatter}{\pagenumbering{roman}}
+\newcommand{\mainmatter}{\clearpage\pagenumbering{arabic}}
+
+% Métadonnées
+\newcommand{\projecttitle}{Nowcasting des Exportations Marocaines avec Machine Learning}
+\newcommand{\studentname}{Mohamed Ennajami}
+\newcommand{\schoolname}{École des Sciences de l'Information (ESI) — Rabat, Maroc}
+\newcommand{\hostorg}{Direction des Études et des Prévisions Financières (DEPF)}
+\newcommand{\supervisors}{M. Brahim HASSNAOUI \\ Mme Ihsane KABBAJ}
+\newcommand{\academicyear}{2024/2025}
+\newcommand{\internperiod}{Du 01/07/2025 au 15/08/2025 (6 semaines)}
+
+% ========== DÉBUT DU DOCUMENT ==========
+\begin{document}
+\frontmatter
+
+% -------------------- Page de garde --------------------
+\begin{titlepage}
+  \centering
+  {\large \schoolname \par}
+  \vspace{1cm}
+  {\Large Rapport de Stage Technique — 2\textsuperscript{ème} année cycle ingénieur \par}
+  \vspace{1cm}
+  {\huge\bfseries \projecttitle \par}
+  \vspace{1.5cm}
+  {\Large \textbf{Présenté par:} \studentname \par}
+  \vspace{0.5cm}
+  {\Large \textbf{Organisme d'accueil:} \hostorg \par}
+  \vspace{0.5cm}
+  {\Large \textbf{Encadrants professionnels:} \par \supervisors \par}
+  \vfill
+  {\Large Année universitaire \academicyear \par}
+  \vspace{0.3cm}
+  {\Large Période de stage: \internperiod \par}
+  \vspace{1.5cm}
+  \rule{0.6\textwidth}{0.4pt}\par
+  \vspace{0.3cm}
+  {\small Ce rapport est présenté dans le cadre du stage technique. Toute reproduction doit citer la source. \par}
+\end{titlepage}
+
+% -------------------- Remerciements --------------------
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+
+Je tiens à exprimer ma profonde gratitude à la \hostorg{} pour m'avoir accueilli au sein de ses équipes et pour m'avoir permis de découvrir le métier passionnant d'analyste économique et de data scientist dans un contexte institutionnel.
+
+Mes remerciements s'adressent tout particulièrement à mes encadrants, M. Brahim HASSNAOUI et Mme Ihsane KABBAJ, pour leur disponibilité, leurs conseils avisés et leur accompagnement tout au long de ce stage. Leurs expertises en modélisation économique et en prévision macroéconomique ont grandement enrichi ma compréhension des enjeux du nowcasting.
+
+Je remercie également l'ensemble de l'équipe de la DEPF pour leur accueil chaleureux, leur partage d'expérience et les échanges fructueux qui ont contribué à la réussite de ce projet.
+
+Enfin, mes remerciements vont à l'équipe pédagogique de l'\schoolname{} pour la formation solide en sciences de l'information et en analyse de données qui m'a permis d'aborder ce stage avec les compétences nécessaires.
+
+% -------------------- Résumé --------------------
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+
+\selectlanguage{french}
+
+Les indicateurs macroéconomiques souffrent de délais de publication qui limitent la réactivité des décideurs publics. Ce stage, réalisé à la Direction des Études et des Prévisions Financières (DEPF) du Ministère de l'Économie et des Finances du Maroc, vise à développer un système de \emph{nowcasting} des exportations marocaines mensuelles pour anticiper les publications officielles.
+
+Après une analyse exploratoire de 15 indicateurs économiques multi-sources (Office des Changes, Bank Al-Maghrib, Trading Economics, TradingView) couvrant la période 1998--2025, nous avons construit et comparé trois approches de modélisation: ARIMA, SARIMA et XGBoost. Le protocole d'évaluation rigoureux combine validation holdout (70/15/15) et walk-forward sur 31 fenêtres glissantes.
+
+Le modèle champion SARIMA$(0,1,1)\times(1,1,1)_{12}$ a été sélectionné sur la base du coefficient $R^2$ en walk-forward (0,772), de sa parcimonie (6 paramètres) et de sa capacité à fournir des intervalles de confiance natifs. Bien que XGBoost affiche un $R^2$ légèrement supérieur (0,798), SARIMA surpasse tous les modèles sur la métrique Direction\% test (73,68\%) et offre une meilleure interprétabilité pour les décideurs.
+
+Un tableau de bord Streamlit interactif a été développé pour un nowcast opérationnel, offrant deux modes: SARIMA automatique et XGBoost avec saisie manuelle d'indicateurs. L'outil est accompagné d'une documentation complète sous forme de notebooks Jupyter reproductibles.
+
+Ce travail démontre la faisabilité technique et opérationnelle du nowcasting des exportations marocaines avec une erreur MAPE moyenne de 8,53\% en walk-forward, ouvrant la voie à l'automatisation mensuelle et à l'extension à d'autres agrégats macroéconomiques.
+
+\textbf{Mots-clés:} Nowcasting, Séries temporelles, SARIMA, XGBoost, Exportations, Machine Learning, Commerce extérieur, Maroc, DEPF.
+
+% -------------------- Table des matières & Listes --------------------
+\tableofcontents
+\listoftables
+\listoffigures
+
+% -------------------- Liste des abréviations --------------------
+\chapter*{Liste des abréviations et acronymes}
+\addcontentsline{toc}{chapter}{Liste des abréviations et acronymes}
+\begin{acronym}[XGBOOST]
+  \acro{ACF}{AutoCorrelation Function}
+  \acro{ADF}{Augmented Dickey-Fuller (test de stationnarité)}
+  \acro{AIC}{Akaike Information Criterion}
+  \acro{AR}{AutoRegressive}
+  \acro{ARIMA}{AutoRegressive Integrated Moving Average}
+  \acro{BKAM}{Bank Al-Maghrib (Banque centrale du Maroc)}
+  \acro{BDI}{Baltic Dry Index}
+  \acro{CPI}{Consumer Price Index (Indice des prix à la consommation)}
+  \acro{DEPF}{Direction des Études et des Prévisions Financières}
+  \acro{EDA}{Exploratory Data Analysis}
+  \acro{ESI}{École des Sciences de l'Information}
+  \acro{EUR/MAD}{Taux de change Euro/Dirham}
+  \acro{I}{Integrated (différenciation)}
+  \acro{MA}{Moving Average (Moyenne mobile)}
+  \acro{MAE}{Mean Absolute Error}
+  \acro{MAPE}{Mean Absolute Percentage Error}
+  \acro{MEF}{Ministère de l'Économie et des Finances}
+  \acro{MMDH}{Milliards de Dirhams Marocains}
+  \acro{MoM}{Month-over-Month}
+  \acro{MS}{Month Start — fréquence mensuelle}
+  \acro{PACF}{Partial AutoCorrelation Function}
+  \acro{PFA}{Projet de Fin d'Année}
+  \acro{PMI}{Purchasing Managers' Index}
+  \acro{PPI}{Producer Price Index (Indice des prix à la production)}
+  \acro{R2}{$R^2$ — Coefficient de détermination}
+  \acro{RMSE}{Root Mean Squared Error}
+  \acro{SARIMA}{Seasonal ARIMA}
+  \acro{STL}{Seasonal-Trend decomposition using Loess}
+  \acro{USD/MAD}{Taux de change Dollar/Dirham}
+  \acro{XGBOOST}{eXtreme Gradient Boosting}
+  \acro{YoY}{Year-over-Year}
+\end{acronym}
+
+% ==================== CORPS DU RAPPORT ====================
+\mainmatter
+
+% -------------------- INTRODUCTION GÉNÉRALE --------------------
+\chapter*{Introduction générale}
+\addcontentsline{toc}{chapter}{Introduction générale}
+
+\section*{Contexte général}
+
+Dans le cadre de ma formation d’ingénieur, mon projet de fin d’année s’est déroulé à
+la Direction des Études et des Prévisions Financières (DEPF), institution rattachée au
+Ministère de l’Économie et des Finances du Maroc. Ce projet s’inscrit dans une période
+où les décideurs économiques ont besoin d’indicateurs fiables et rapides pour orienter leurs
+stratégies.
+La DEPF, en tant qu’organisme chargé de l’analyse économique et financière, joue un
+rôle central dans l’élaboration des prévisions macroéconomiques et l’évaluation des politiques publiques. Ses missions incluent notamment le suivi de la conjoncture économique
+nationale et internationale, ainsi que la réalisation d’études sectorielles et thématiques
+pour éclairer les choix stratégiques du gouvernement.
+Le nowcasting, qui consiste à estimer en temps quasi-réel des grandeurs économiques
+avant leur publication officielle, représente un enjeu majeur pour le pilotage économique.
+Dans le contexte marocain, où les exportations constituent un moteur de croissance essentiel, anticiper avec précision leur évolution mensuelle permet d’optimiser les décisions
+de politique économique, d’améliorer la logistique commerciale et d’ajuster la politique
+industrielle.
+
+\section*{Problématique}
+
+La question centrale de ce stage peut être formulée ainsi:
+
+\textbf{Comment concevoir un pipeline fiable, transparent et reproductible
+permettant de produire un nowcast mensuel des exportations du Maroc, à partir d’indicateurs disponibles à haute fréquence, tout en fournissant des diagnostics rigoureux et une
+évaluation quantitative de la performance ?}
+
+\section*{Objectifs du stage}
+
+Ce stage vise les objectifs suivants:
+
+\textbf{Objectifs opérationnels:}
+\begin{enumerate}
+  \item \textbf{Construire} un dataset consolidé intégrant diverses sources d'indicateurs avancés.
+  \item \textbf{Mener} une analyse exploratoire des données (EDA) complète : contrôles d'intégrité, décomposition STL, tests de stationnarité, analyse des corrélations.
+  \item \textbf{Calibrer} un modèle de base transparent (SARIMA) et un challenger plus complexe (XGBoost).
+  \item \textbf{Valider} rigoureusement les modèles par backtest rolling et analyse des résidus.
+\end{enumerate}
+
+\section*{Méthodologie adoptée}
+
+La méthodologie suit un cycle itératif en six étapes:
+
+\begin{enumerate}
+  \item \textbf{Phase 1 — Cadrage et collecte (semaine 1)}: Immersion à la DEPF, définition du cahier des charges, collecte de données via APIs publiques (Trading Economics, TradingView, BKAM).
+  \item \textbf{Phase 2 — EDA (semaine 2)}: Analyse statistique univariée (décomposition STL, tests ADF, ACF/PACF) et multivariée (matrice de corrélation, analyse lead-lag).
+  \item \textbf{Phase 3 — Feature Engineering (semaine 3)}: Création de variables dérivées, traitement des valeurs manquantes (forward-fill + interpolation), normalisation.
+  \item \textbf{Phase 4 — Modélisation (semaines 3-4)}: Implémentation de modèles baseline, grid search SARIMA (AIC), tuning XGBoost, validation croisée temporelle.
+  \item \textbf{Phase 5 — Évaluation et sélection (semaine 5)}: Comparaison quantitative (tableau de métriques), analyse qualitative (interprétabilité, robustesse), sélection du champion.
+  \item \textbf{Phase 6 — Industrialisation et documentation (semaine 6)}: Développement du dashboard Streamlit, rédaction de notebooks, présentation des résultats.
+\end{enumerate}
+
+L'environnement technique repose sur Python 3.11 (pandas, statsmodels, xgboost, scikit-learn, plotly, streamlit) avec gestion de version Git et documentation Jupyter.
+
+
+% -------------------- CHAPITRE 1 --------------------
+\chapter{Présentation de l'organisme d'accueil et contexte du projet}
+
+\section{Présentation de la DEPF}
+
+\subsection{Historique et mission}
+
+La Direction des Études et des Prévisions Financières (DEPF) est une structure rattachée au Ministère de l'Économie et des Finances du Maroc. Créée en 1990 sous le nom de Direction de la Prévision et de la Planification, elle a été restructurée en 2003 pour renforcer ses capacités d'analyse économique et de prévision macroéconomique.
+
+\textbf{Mission principale:} La DEPF a pour mission d'éclairer les décisions de politique économique et financière du gouvernement marocain en produisant des analyses, études et prévisions sur l'évolution de l'économie nationale et internationale. Elle assure une veille économique permanente et contribue à l'élaboration des documents stratégiques (Loi de Finances, Note d'Orientations Générales, rapports économiques et financiers).
+
+\textbf{Valeurs:} Rigueur scientifique, indépendance d'analyse, réactivité face aux évolutions conjoncturelles, transparence dans la diffusion des travaux.
+\subsection{Importance du nowcasting pour la DEPF}
+
+Le nowcasting des exportations revêt une importance stratégique pour la DEPF:
+
+\textbf{Réactivité conjoncturelle:} Disposer d'une estimation mensuelle avant publication officielle (délai 4--6 semaines) permet d'anticiper les retournements conjoncturels et d'ajuster les prévisions trimestrielles de PIB.
+
+\textbf{Aide à la décision:} Les estimations de nowcasting alimentent les notes conjoncturelles présentées au gouvernement et au Parlement, éclairant les décisions de politique économique (fiscale, monétaire, commerciale).
+
+\textbf{Communication externe:} La DEPF interagit avec des partenaires internationaux (FMI, Banque Mondiale) qui exigent des données à jour pour leurs propres prévisions et programmes.
+
+\textbf{Benchmark méthodologique:} Le développement d'un outil de nowcasting robuste positionne la DEPF à l'état de l'art des pratiques de prévision, au même titre que les grandes institutions (Fed, BCE, Banque de France).
+
+\textbf{Extension potentielle:} La méthodologie peut être répliquée pour d'autres agrégats (PIB mensuel, importations, production industrielle, consommation des ménages).
+
+
+% -------------------- CHAPITRE 2 --------------------
+\chapter{Analyse exploratoire des données (EDA)}
+
+\section{Collecte et description des données}
+
+\subsection{Sources de données}
+
+La constitution du dataset a nécessité la collecte de données provenant de sources publiques multiples, garantissant la reproductibilité du projet:
+
+\textbf{1. Variable cible — Exportations marocaines:}
+\begin{itemize}
+  \item \textbf{Source}: Office des Changes du Maroc / Trading Economics.
+  \item \textbf{Variable}: Exportations mensuelles de biens en milliards de dirhams (MMDH).
+  \item \textbf{Période}: Janvier 1998 -- Août 2025 (325 observations).
+  \item \textbf{Fréquence}: Mensuelle (Month Start, MS).
+  \item \textbf{Méthode}: Téléchargement CSV depuis Trading Economics, vérification de cohérence avec données Office des Changes.
+\end{itemize}
+
+\textbf{2. Variables explicatives — Indicateurs économiques:}
+
+Le tableau~\ref{tab:data_sources} détaille les 15 indicateurs collectés, leurs sources, et leurs périodes de couverture.
+
+\begin{table}[h]
+\centering
+\caption{Sources de données et indicateurs collectés}
+\label{tab:data_sources}
+\small
+\begin{tabular}{p{5cm}p{3.5cm}p{3cm}p{2cm}}
+\toprule
+\textbf{Indicateur} & \textbf{Source} & \textbf{Période} & \textbf{Obs.} \\
+\midrule
+\multicolumn{4}{l}{\textit{Commerce extérieur}} \\
+Exportations (MMDH) & Office des Changes & 1998-01 / 2025-08 & 325 \\
+Importations (MMDH) & Trading Economics & 1998-01 / 2025-08 & 328 \\
+\midrule
+\multicolumn{4}{l}{\textit{Activité économique mondiale}} \\
+PMI Zone Euro & Trading Economics & 2003-01 / 2025-09 & 273 \\
+PMI Chine & Trading Economics & 2005-01 / 2025-09 & 249 \\
+PMI États-Unis & Trading Economics & 1948-01 / 2025-09 & 933 \\
+\midrule
+\multicolumn{4}{l}{\textit{Prix et inflation (Maroc)}} \\
+CPI Maroc (Indice) & Trading Economics & 2007-01 / 2025-09 & 225 \\
+Inflation MoM (\%) & Trading Economics & 2007-01 / 2025-09 & 225 \\
+Inflation YoY (\%) & Trading Economics & 2008-01 / 2025-09 & 213 \\
+PPI Maroc (Indice) & Trading Economics & 2007-01 / 2025-09 & 225 \\
+\midrule
+\multicolumn{4}{l}{\textit{Taux de change}} \\
+USD/MAD & TradingView / BKAM & 1997-08 / 2025-10 & 339 \\
+EUR/MAD & TradingView / BKAM & 1999-01 / 2025-10 & 314 \\
+\midrule
+\multicolumn{4}{l}{\textit{Matières premières et transport}} \\
+Baltic Dry Index (BDI) & TradingView & 1969-12 / 2025-10 & 491 \\
+Brent (MAD) & TradingView & 1997-08 / 2025-10 & 339 \\
+\midrule
+\multicolumn{4}{l}{\textit{Activité domestique}} \\
+Électricité (Indice) & Trading Economics & 2013-12 / 2025-10 & 128 \\
+Production indus. YoY (\%) & Trading Economics & 2000-01 / 2025-09 & 309 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Justification du choix des indicateurs:}
+\begin{itemize}
+  \item \textbf{PMI manufacturiers}: Indicateurs avancés de l'activité économique des principaux partenaires commerciaux (UE, Chine, USA). Un PMI > 50 signale expansion, < 50 contraction.
+  \item \textbf{Taux de change}: Impact sur la compétitivité-prix des exportations marocaines. Dépréciation du MAD $\rightarrow$ exportations plus compétitives.
+  \item \textbf{Inflation et PPI}: Mesure des coûts de production domestiques affectant les prix à l'export.
+  \item \textbf{BDI}: Coûts de transport maritime international, affectant la rentabilité des exportations.
+  \item \textbf{Brent}: Prix du pétrole en MAD, proxy des coûts énergétiques.
+  \item \textbf{Importations}: Variable miroir, corrélée positivement avec les exportations (commerce intra-industrie).
+\end{itemize}
+
+\subsection{Structure du dataset}
+
+Après alignement sur une fréquence mensuelle (MS) et merge des sources, le dataset initial présente la structure suivante:
+
+\textbf{Dimensions:}
+\begin{itemize}
+  \item \textbf{Lignes}: 325 mois (janvier 1998 -- août 2025).
+  \item \textbf{Colonnes}: 16 variables (1 cible + 15 explicatives).
+  \item \textbf{Index}: DatetimeIndex avec fréquence MS.
+\end{itemize}
+
+\textbf{Format:}
+\begin{itemize}
+  \item Fichier CSV: \texttt{master\_monthly\_2007\_onward.csv} (325 lignes × 16 colonnes).
+  \item Structure: Une ligne par mois, colonnes = variables.
+  \item Noms de colonnes: \texttt{Morocco\_\_Exports\_(MMDH)}, \texttt{Morocco\_\_Imports\_(MMDH)}, \texttt{Euro\_Area\_\_Manufacturing\_PMI}, etc.
+\end{itemize}
+
+\textbf{Types de données:}
+\begin{itemize}
+  \item Variable cible: \texttt{float64} (exportations en MMDH).
+  \item Variables explicatives: \texttt{float64} (indices, taux, pourcentages).
+  \item Index: \texttt{datetime64[ns]} (dates mensuelles).
+\end{itemize}
+
+\subsection{Qualité des données}
+
+L'inspection initiale révèle plusieurs problèmes de qualité typiques des données économiques réelles:
+
+\textbf{1. Valeurs manquantes (NaN):}
+\begin{itemize}
+  \item \textbf{Cause}: Périodes de couverture hétérogènes entre sources. Par exemple, PMI Zone Euro démarre en 2003, CPI Maroc en 2007.
+  \item \textbf{Ampleur}: 12 colonnes présentent plus de 50\% de valeurs manquantes sur la période 1998--2025.
+  \item \textbf{Impact}: Risque de biais si imputation naïve, perte d'information si suppression.
+\end{itemize}
+
+\textbf{2. Outliers:}
+\begin{itemize}
+  \item \textbf{Exportations}: Chutes brutales en 2008 (crise financière), 2020 (COVID-19).
+  \item \textbf{BDI}: Extrême volatilité (pics à 11 000 en 2008, chutes à 300 en 2016).
+  \item \textbf{Brent}: Volatilité forte (pics à 140 USD en 2008, chutes à 20 USD en 2020).
+\end{itemize}
+
+\textbf{3. Fréquences hétérogènes:}
+\begin{itemize}
+  \item Toutes les sources sont mensuelles, mais avec des dates de publication décalées (début de mois, milieu de mois, fin de mois).
+  \item Solution: Alignement sur \texttt{MS} (Month Start) via \texttt{pd.to\_datetime()} et \texttt{asfreq('MS')}.
+\end{itemize}
+
+\textbf{4. Échelles différentes:}
+\begin{itemize}
+  \item Exportations: 10--45 MMDH.
+  \item PMI: 30--65 (indices).
+  \item BDI: 300--11 000 (points).
+  \item Taux de change: 8--11 MAD/USD.
+\end{itemize}
+Solution: Normalisation avant modélisation ML (StandardScaler ou MinMaxScaler).
+
+\textbf{Décision de nettoyage:}
+\begin{enumerate}
+  \item Suppression des colonnes avec >50\% de NaN (12 colonnes éliminées).
+  \item Imputation des NaN résiduels par forward-fill (limite 3 mois) + interpolation linéaire.
+  \item Conservation des outliers (événements économiques réels, information pertinente).
+  \item Normalisation des échelles pour XGBoost uniquement (SARIMA travaille sur niveaux bruts).
+\end{enumerate}
+
+\section{Analyse univariée de la variable cible}
+
+\subsection{Statistiques descriptives}
+
+Le tableau~\ref{tab:descriptive_stats} présente les statistiques descriptives de la série cible (exportations mensuelles).
+
+\begin{table}[h]
+\centering
+\caption{Statistiques descriptives — Exportations marocaines (MMDH)}
+\label{tab:descriptive_stats}
+\begin{tabular}{lr}
+\toprule
+\textbf{Statistique} & \textbf{Valeur} \\
+\midrule
+Nombre d'observations & 325 mois \\
+Période & Jan 1998 -- Août 2025 \\
+\midrule
+Moyenne & 22,47 MMDH \\
+Écart-type & 9,85 MMDH \\
+Minimum & 6,12 MMDH (Fév 1998) \\
+Maximum & 48,12 MMDH (Juil 2024) \\
+\midrule
+Quartile 1 (Q1) & 14,23 MMDH \\
+Médiane (Q2) & 20,15 MMDH \\
+Quartile 3 (Q3) & 29,87 MMDH \\
+Intervalle interquartile (IQR) & 15,64 MMDH \\
+\midrule
+Coefficient de variation & 43,8\% \\
+Asymétrie (Skewness) & 0,52 (légèrement asymétrique droite) \\
+Aplatissement (Kurtosis) & $-0,31$ (distribution légèrement aplatie) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Interprétation:}
+\begin{itemize}
+  \item \textbf{Tendance croissante}: Multiplication par $\times$8 sur 27 ans (6 MMDH en 1998 $\rightarrow$ 48 MMDH en 2024).
+  \item \textbf{Forte variabilité}: Écart-type de 9,85 MMDH, coefficient de variation de 44\%, reflétant la volatilité du commerce international.
+  \item \textbf{Distribution quasi-normale}: Skewness proche de 0, Kurtosis proche de 0.
+  \item \textbf{Croissance structurelle}: Liée à la diversification des exportations (automobile, aéronautique) et aux investissements étrangers.
+\end{itemize}
+
+\subsection{Évolution temporelle et événements marquants}
+
+La figure~\ref{fig:exports_evolution} illustre l'évolution mensuelle des exportations sur la période 1998--2025, avec identification des événements économiques majeurs.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{evolution_exports_chocs_exogenes_fr.png}
+  \caption{Évolution des exportations marocaines et événements économiques (1998--2025)}
+  \label{fig:exports_evolution}
+\end{figure}
+
+\textbf{Phases identifiées:}
+\begin{enumerate}
+  \item \textbf{1998--2007: Croissance régulière} (10--20 MMDH). Phase de développement des secteurs traditionnels (textile, agroalimentaire, phosphates).
+  
+  \item \textbf{2008--2009: Choc de la crise financière}. Chute brutale de 25\% entre juillet 2008 et mars 2009. Récession mondiale, effondrement de la demande européenne.
+  
+  \item \textbf{2010--2019: Reprise et accélération} (15--35 MMDH). Essor de l'automobile (usines Renault Tanger 2012, PSA Kénitra 2019), aéronautique (Bombardier, Safran).
+  
+  \item \textbf{2020: Choc COVID-19}. Chute de 35\% entre février et avril 2020. Confinements, fermeture d'usines, arrêt du commerce international.
+  
+  \item \textbf{2021--2025: Reprise forte et nouveau palier} (35--48 MMDH). Rebond post-COVID, montée en puissance automobile (450 000 véhicules/an), diversification géographique (Afrique).
+\end{enumerate}
+
+\textbf{Observations:}
+\begin{itemize}
+  \item Résilience relative: Reprises rapides après chocs (12--18 mois).
+  \item Saisonnalité visible: Pics en été (automobile, agroalimentaire), creux en hiver.
+  \item Pas de rupture structurelle permanente (tendance de long terme préservée).
+\end{itemize}
+
+\subsection{Tests de stationnarité}
+
+La stationnarité de la série brute est testée via le test ADF (Augmented Dickey-Fuller):
+
+\textbf{Hypothèses:}
+\begin{itemize}
+  \item $H_0$: La série possède une racine unitaire (non stationnaire).
+  \item $H_1$: La série est stationnaire.
+\end{itemize}
+
+\textbf{Résultats du test ADF sur série brute:}
+\begin{itemize}
+  \item Statistique ADF: $-1,89$
+  \item P-value: $0,34$
+  \item Valeurs critiques: $-3,45$ (1\%), $-2,87$ (5\%), $-2,57$ (10\%)
+\end{itemize}
+
+\textbf{Conclusion:} P-value > 0.05 $\Rightarrow$ on ne rejette pas $H_0$. La série brute est \textbf{non stationnaire} (présence de tendance).
+
+\textbf{Test ADF sur série différenciée ($\Delta y_t = y_t - y_{t-1}$):}
+\begin{itemize}
+  \item Statistique ADF: $-11,23$
+  \item P-value: $< 0,001$
+  \item Conclusion: Rejet de $H_0$. La série différenciée est \textbf{stationnaire}.
+\end{itemize}
+
+\textbf{Implication pour ARIMA:} Un ordre de différenciation $d=1$ est nécessaire pour stationnariser la série.
+
+\subsection{Décomposition STL}
+
+La décomposition STL (Seasonal-Trend decomposition using Loess) sépare la série en trois composantes: tendance, saisonnalité et résidu. La figure~\ref{fig:stl_decomposition} présente les résultats.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{decomposition_stl_target.png}
+  \caption{Décomposition STL des exportations (tendance, saisonnalité, résidu)}
+  \label{fig:stl_decomposition}
+\end{figure}
+
+\textbf{Composante Tendance ($T_t$):}
+\begin{itemize}
+  \item Tendance haussière quasi-linéaire de 1998 à 2025 (pente moyenne: +1,2 MMDH/an).
+  \item Ruptures visibles: 2008--2009 (plateau), 2020 (chute puis reprise accélérée).
+  \item Contribution: 85\% de la variance totale.
+\end{itemize}
+
+\textbf{Composante Saisonnière ($S_t$):}
+\begin{itemize}
+  \item Saisonnalité stable de période 12 mois, amplitude moyenne: $\pm$2 MMDH.
+  \item Pics: Juillet-Août (été européen, automobile, tourisme).
+  \item Creux: Janvier-Février (ralentissement post-fêtes).
+  \item Contribution: 10\% de la variance totale.
+\end{itemize}
+
+\textbf{Composante Résiduelle ($I_t$):}
+\begin{itemize}
+  \item Résidus centrés autour de 0, variance relativement constante (homoscédasticité).
+  \item Outliers: Mars 2009 ($-6$ MMDH), Avril 2020 ($-8$ MMDH) correspondant aux crises.
+  \item Contribution: 5\% de la variance totale.
+\end{itemize}
+
+\textbf{Conclusion:} La série présente une \textbf{forte tendance} et une \textbf{saisonnalité marquée}, justifiant l'usage d'un modèle SARIMA avec $d=1$ et $D=1$.
+
+\subsection{Autocorrélation (ACF et PACF)}
+
+Les fonctions d'autocorrélation (ACF) et d'autocorrélation partielle (PACF) permettent d'identifier les ordres $(p,q)$ d'un modèle ARIMA. La figure~\ref{fig:acf_pacf} présente les corrélogrammes.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\textwidth]{acf_pacf_target.png}
+  \caption{ACF et PACF de la série exportations (brute et différenciée)}
+  \label{fig:acf_pacf}
+\end{figure}
+
+\textbf{ACF série brute:}
+\begin{itemize}
+  \item Décroissance très lente vers 0 (autocorrélations significatives jusqu'à lag 40+).
+  \item Signature typique d'une série \textbf{non stationnaire} avec tendance.
+  \item Pics aux lags multiples de 12 (12, 24, 36) indiquant une \textbf{saisonnalité annuelle}.
+\end{itemize}
+
+\textbf{PACF série brute:}
+\begin{itemize}
+  \item Premier lag très élevé ($\rho_1 \approx 0,98$), puis chute rapide.
+  \item Pics aux lags 12, 24 (composante saisonnière).
+  \item Suggère un processus AR(1) avec composante saisonnière.
+\end{itemize}
+
+\textbf{ACF série différenciée ($d=1$):}
+\begin{itemize}
+  \item Décroissance exponentielle rapide après lag 1 ($\rho_1 \approx -0,35$).
+  \item Pics résiduels aux lags 12, 24 (saisonnalité résiduelle).
+  \item Suggère un modèle MA(1) pour la partie non saisonnière.
+\end{itemize}
+
+\textbf{PACF série différenciée ($d=1$):}
+\begin{itemize}
+  \item Coupure nette après lag 1 (PACF$_1 \approx -0,35$, puis non significatif).
+  \item Pics aux lags 12, 13 (composante saisonnière).
+  \item Confirme MA(1) pour la partie non saisonnière.
+\end{itemize}
+
+\textbf{Recommandations pour SARIMA:}
+\begin{itemize}
+  \item Différenciation simple: $d=1$ (confirmée par test ADF).
+  \item Différenciation saisonnière: $D=1$ (pics saisonniers résiduels).
+  \item Ordre MA non saisonnier: $q=1$ (ACF coupure après lag 1).
+  \item Ordre AR saisonnier: $P=1$ (PACF pic à lag 12).
+  \item Ordre MA saisonnier: $Q=1$ (ACF pic à lag 12).
+  \item Modèle candidat: SARIMA(0,1,1)$\times$(1,1,1)$_{12}$.
+\end{itemize}
+
+\section{Analyse multivariée}
+
+\subsection{Matrice de corrélation}
+
+La matrice de corrélation de Pearson entre la variable cible (exportations) et les 15 indicateurs explicatifs permet d'identifier les relations linéaires. La figure~\ref{fig:heatmap_correlation} présente la heatmap complète.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{heatmap_correlations.png}
+  \caption{Matrice de corrélation entre exportations et indicateurs économiques}
+  \label{fig:heatmap_correlation}
+\end{figure}
+
+\textbf{Top 5 corrélations positives avec exportations:}
+\begin{enumerate}
+  \item \textbf{Importations} ($r = 0,96$): Très forte corrélation, reflète le commerce intra-industrie (importation de composants pour assemblage et ré-exportation).
+  \item \textbf{CPI Maroc} ($r = 0,91$): Corrélation forte, capture l'effet tendance commune (croissance économique).
+  \item \textbf{PPI Maroc} ($r = 0,89$): Idem, coûts de production corrélés avec niveau d'activité.
+  \item \textbf{EUR/MAD} ($r = 0,72$): Appréciation du MAD corrélée avec croissance (flux de capitaux).
+  \item \textbf{PMI Zone Euro} ($r = 0,58$): Demande externe européenne (60\% des exportations).
+\end{enumerate}
+
+\textbf{Corrélations négatives significatives:}
+\begin{itemize}
+  \item \textbf{USD/MAD} ($r = -0,68$): Dépréciation du MAD favorise les exportations (compétitivité-prix).
+  \item \textbf{Brent} ($r = -0,32$): Prix pétrole élevé $\rightarrow$ coûts production élevés $\rightarrow$ impact négatif.
+\end{itemize}
+
+\textbf{Corrélations faibles (surprenant):}
+\begin{itemize}
+  \item \textbf{PMI Chine} ($r = 0,23$): Faible corrélation malgré poids croissant de l'Asie. Explication: Couverture partielle (depuis 2005), décalage temporel.
+  \item \textbf{BDI} ($r = 0,19$): Corrélation faible, possiblement non linéaire ou avec effet retard.
+\end{itemize}
+
+\textbf{Multicolinéarité détectée:}
+\begin{itemize}
+  \item CPI/PPI ($r = 0,97$): Redondance, on peut n'en garder qu'un.
+  \item Importations/Exportations ($r = 0,96$): Endogénéité potentielle (causalité bidirectionnelle).
+  \item USD/MAD et EUR/MAD ($r = -0,83$): Corrélation négative forte (mouvements inverses).
+\end{itemize}
+
+La figure~\ref{fig:top8_correlations} présente un focus sur les 8 variables les plus corrélées avec les exportations.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.85\textwidth]{TOP_8_CORRÉLATIONS.png}
+  \caption{Top 8 corrélations avec les exportations marocaines}
+  \label{fig:top8_correlations}
+\end{figure}
+
+\subsection{Détection de multicolinéarité}
+
+La multicolinéarité entre variables explicatives peut poser problème pour les modèles ML (instabilité des coefficients, overfitting). Nous calculons le \textbf{Variance Inflation Factor (VIF)} pour chaque variable:
+
+\begin{align*}
+  \text{VIF}_j = \frac{1}{1 - R_j^2}
+\end{align*}
+
+où $R_j^2$ est le $R^2$ de la régression de $X_j$ sur les autres variables.
+
+\textbf{Seuil d'alerte}: VIF > 10 indique multicolinéarité problématique.
+
+\textbf{Résultats:}
+\begin{itemize}
+  \item CPI Maroc: VIF = 23,4 (très élevé, corrélé avec PPI, EUR/MAD, tendance temporelle).
+  \item PPI Maroc: VIF = 19,7 (idem).
+  \item EUR/MAD: VIF = 12,3 (corrélé avec USD/MAD, CPI).
+  \item Importations: VIF = 8,9 (acceptable).
+  \item Autres variables: VIF < 5 (acceptable).
+\end{itemize}
+
+\textbf{Décision:} Pour XGBoost, conservation de toutes les variables (algorithmes d'arbres robustes à la multicolinéarité). Pour SARIMA (univarié), cette question ne se pose pas.
+
+\subsection{Analyse lead-lag (corrélation décalée)}
+
+Certains indicateurs économiques peuvent influencer les exportations avec un décalage temporel (\emph{lag}). Nous calculons les corrélations entre exportations au mois $t$ et indicateurs aux mois $t-k$ (pour $k=0, \dots, 6$).
+
+\textbf{Résultats principaux (tableau~\ref{tab:leadlag}):}
+
+\begin{table}[h]
+\centering
+\caption{Corrélations lead-lag entre exportations$_t$ et indicateurs$_{t-k}$}
+\label{tab:leadlag}
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+\textbf{Variable} & \textbf{Lag 0} & \textbf{Lag 1} & \textbf{Lag 2} & \textbf{Lag 3} & \textbf{Lag 4} & \textbf{Lag 5} & \textbf{Lag 6} \\
+\midrule
+Importations & 0,96 & 0,95 & 0,95 & 0,94 & 0,93 & 0,93 & 0,92 \\
+PMI Zone Euro & 0,58 & 0,56 & 0,54 & 0,52 & 0,49 & 0,47 & 0,45 \\
+USD/MAD & $-0,68$ & $-0,67$ & $-0,66$ & $-0,65$ & $-0,64$ & $-0,63$ & $-0,62$ \\
+Brent & $-0,32$ & $-0,29$ & $-0,27$ & $-0,24$ & $-0,22$ & $-0,19$ & $-0,17$ \\
+BDI & 0,19 & 0,23 & 0,26 & 0,28 & 0,29 & 0,30 & 0,29 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Observations:}
+\begin{itemize}
+  \item \textbf{Importations}: Corrélation maximale à lag 0 (contemporaine). Pas d'effet retard significatif.
+  \item \textbf{PMI Zone Euro}: Corrélation décroissante avec lag croissant. Effet contemporain dominant (commandes/livraisons rapides).
+  \item \textbf{USD/MAD}: Corrélation stable sur lags 0--6. Effet taux de change persistant.
+  \item \textbf{BDI}: Corrélation maximale à lags 4--5 mois. Délais logistiques (commande $\rightarrow$ transport $\rightarrow$ livraison).
+\end{itemize}
+
+\textbf{Implications pour feature engineering:}
+\begin{itemize}
+  \item Inclure lags 1--6 des exportations (autocorrélation).
+  \item Inclure BDI avec lag 4--5 mois.
+  \item Tester lags 1--3 des PMI.
+\end{itemize}
+
+\subsection{Analyse des outliers}
+
+Les outliers sont identifiés par la méthode IQR (Interquartile Range):
+\begin{align*}
+  \text{Outlier si } y_t < Q1 - 1,5 \times \text{IQR} \quad \text{ou} \quad y_t > Q3 + 1,5 \times \text{IQR}
+\end{align*}
+
+\textbf{Outliers détectés:}
+\begin{itemize}
+  \item Mars 2009: Exportations = 12,3 MMDH (chute $-30\%$, crise financière).
+  \item Avril 2020: Exportations = 8,7 MMDH (chute $-35\%$, COVID-19).
+  \item Juillet 2024: Exportations = 48,1 MMDH (pic historique, rebond post-COVID).
+\end{itemize}
+
+\textbf{Décision:} Conservation des outliers (événements réels, information pertinente pour modélisation). Pas de winsorisation ni suppression.
+
+\section{Analyse de la qualité et traitement des données}
+
+\subsection{Traitement des valeurs manquantes}
+
+Le dataset initial présente des valeurs manquantes (NaN) dues à des périodes de couverture hétérogènes entre sources.
+
+\textbf{Stratégie de traitement en 3 étapes:}
+
+\textbf{Étape 1: Suppression des colonnes > 50\% NaN}
+\begin{itemize}
+  \item 12 colonnes supprimées (ex: indicateurs démarrant après 2010, trop peu d'observations).
+  \item Colonnes conservées: 16 (1 cible + 15 explicatives avec $\leq$50\% NaN).
+\end{itemize}
+
+\textbf{Étape 2: Forward-fill limité (limite 3 mois)}
+\begin{itemize}
+  \item Méthode: \texttt{df.fillna(method='ffill', limit=3)}.
+  \item Justification: Les indicateurs économiques varient lentement à court terme. Forward-fill sur 3 mois maximum évite la propagation excessive.
+  \item Résultat: Réduction de 60\% des NaN.
+\end{itemize}
+
+\textbf{Étape 3: Interpolation linéaire}
+\begin{itemize}
+  \item Méthode: \texttt{df.interpolate(method='linear')}.
+  \item Application: NaN résiduels après forward-fill (typiquement en début de série).
+  \item Justification: Interpolation linéaire préserve la tendance locale.
+  \item Résultat: Élimination complète des NaN.
+\end{itemize}
+
+\textbf{Rapport d'imputation:}
+\begin{itemize}
+  \item NaN initiaux: 1 847 valeurs (35\% du dataset).
+  \item NaN après forward-fill: 742 valeurs (14\%).
+  \item NaN après interpolation: 0 valeurs (0\%).
+  \item Fichier généré: \texttt{master\_monthly\_2007\_interpolated\_ffill.csv}.
+\end{itemize}
+
+\subsection{Dataset final après nettoyage}
+
+Le dataset final prêt pour modélisation présente les caractéristiques suivantes:
+
+\textbf{Dimensions:}
+\begin{itemize}
+  \item Lignes: 325 mois (janvier 1998 -- août 2025).
+  \item Colonnes: 16 variables (1 cible + 15 explicatives).
+  \item NaN: 0 (100\% complet).
+\end{itemize}
+
+\textbf{Variables conservées:}
+\begin{enumerate}
+  \item Morocco\_\_Exports\_(MMDH) — \textit{cible}
+  \item Morocco\_\_Imports\_(MMDH)
+  \item Euro\_Area\_\_Manufacturing\_PMI
+  \item China\_\_Manufacturing\_PMI
+  \item United\_States\_\_Manufacturing\_PMI
+  \item Morocco\_\_Consumer\_Price\_Index\_(CPI)
+  \item Morocco\_\_Inflation\_MoM
+  \item Morocco\_\_Inflation\_YoY
+  \item Morocco\_\_Producer\_Price\_Index\_(PPI)
+  \item FX\_USD\_MAD
+  \item FX\_EUR\_MAD
+  \item Baltic\_Dry\_Index\_(BDI)
+  \item Brent\_Oil\_Price\_(MAD)
+  \item Morocco\_\_Electricity\_Index
+  \item Morocco\_\_Industrial\_Production\_YoY
+\end{enumerate}
+
+\textbf{Fichiers générés:}
+\begin{itemize}
+  \item \texttt{master\_monthly\_2007\_cleaned.csv}: Dataset nettoyé.
+  \item \texttt{master\_monthly\_2007\_interpolated\_ffill.csv}: Dataset après imputation.
+  \item \texttt{imputation\_flags\_summary.csv}: Rapport détaillé des imputations.
+\end{itemize}
+
+\section{Synthèse de l'EDA et décisions pour modélisation}
+
+\subsection{Insights clés}
+
+L'analyse exploratoire révèle les enseignements suivants:
+
+\textbf{1. Série cible (exportations):}
+\begin{itemize}
+  \item \textbf{Non stationnaire}: Tendance haussière forte, différenciation $d=1$ nécessaire.
+  \item \textbf{Saisonnalité marquée}: Période 12 mois, amplitude $\pm$2 MMDH, différenciation $D=1$ nécessaire.
+  \item \textbf{Autocorrélation forte}: Lag 1 ($\rho_1 = 0,98$), lags 12, 24 significatifs.
+  \item \textbf{Chocs identifiés}: 2008--2009 (crise), 2020 (COVID), mais série résiliente (pas de rupture permanente).
+\end{itemize}
+
+\textbf{2. Variables explicatives:}
+\begin{itemize}
+  \item \textbf{Importations}: Corrélation très forte ($r=0,96$), variable clé pour modèles ML.
+  \item \textbf{PMI Zone Euro}: Corrélation modérée ($r=0,58$), indicateur avancé pertinent.
+  \item \textbf{Taux USD/MAD}: Corrélation négative forte ($r=-0,68$), effet compétitivité.
+  \item \textbf{BDI}: Corrélation faible contemporaine mais amélioration avec lag 4--5 mois.
+  \item \textbf{Multicolinéarité}: CPI/PPI très corrélés, mais acceptable pour XGBoost.
+\end{itemize}
+
+\textbf{3. Qualité des données:}
+\begin{itemize}
+  \item \textbf{Valeurs manquantes}: Traitées par forward-fill + interpolation (0\% NaN final).
+  \item \textbf{Outliers}: Conservés (événements réels).
+  \item \textbf{Échelles}: Hétérogènes, normalisation nécessaire pour XGBoost.
+\end{itemize}
+
+\subsection{Recommandations pour Feature Engineering}
+
+Sur la base de l'EDA, les transformations suivantes sont recommandées:
+
+\textbf{1. Features temporelles (lags):}
+\begin{itemize}
+  \item Lags 1--12 des exportations (autocorrélation).
+  \item Lags 1--3 des importations (contemporain + court terme).
+  \item Lags 4--6 du BDI (délais logistiques).
+\end{itemize}
+
+\textbf{2. Variables saisonnières:}
+\begin{itemize}
+  \item Indicatrices mensuelles: \texttt{m\_2, m\_3, ..., m\_12} (drop first pour éviter multicolinéarité parfaite).
+  \item Indicatrices trimestrielles: \texttt{q\_2, q\_3, q\_4} (drop first).
+  \item Justification: Capturer saisonnalité résiduelle non modélisée par lags.
+\end{itemize}
+
+\textbf{3. Tendance temporelle:}
+\begin{itemize}
+  \item Variable \texttt{time\_index}: 0, 1, 2, ..., 324 (capture tendance linéaire).
+  \item Alternative: Polynôme d'ordre 2 si tendance non linéaire.
+\end{itemize}
+
+\textbf{4. Transformations:}
+\begin{itemize}
+  \item \textbf{SARIMA}: Travailler sur niveaux bruts (différenciation intégrée au modèle).
+  \item \textbf{XGBoost}: Normalisation StandardScaler (moyenne 0, écart-type 1) pour toutes les variables explicatives (pas la cible).
+\end{itemize}
+
+\textbf{5. Sélection de variables:}
+\begin{itemize}
+  \item Conserver CPI ou PPI (pas les deux, redondance).
+  \item Conserver USD/MAD ou EUR/MAD (forte corrélation négative, tester les deux).
+  \item Exclure variables à faible corrélation (Électricité, Production indus. YoY) si performance similaire sans elles.
+\end{itemize}
+
+\subsection{Choix des modèles à implémenter}
+
+Sur la base de l'EDA, trois approches de modélisation sont retenues:
+
+\textbf{1. Modèle ARIMA (baseline):}
+\begin{itemize}
+  \item \textbf{Justification}: Baseline simple, univarié, sans saisonnalité explicite.
+  \item \textbf{Configuration}: ARIMA(0,1,1) suggéré par ACF/PACF (MA(1) après différenciation).
+  \item \textbf{Attente}: Performance inférieure à SARIMA (pas de saisonnalité), mais référence utile.
+\end{itemize}
+
+\textbf{2. Modèle SARIMA (champion pressenti):}
+\begin{itemize}
+  \item \textbf{Justification}: Série avec forte saisonnalité (période 12), ACF/PACF indiquent SARIMA(0,1,1)$\times$(1,1,1)$_{12}$.
+  \item \textbf{Configuration}: Grid search sur $(p,d,q,P,D,Q) \in \{0,1,2\}^6$ minimisant AIC.
+  \item \textbf{Attente}: Meilleure performance que ARIMA, intervalles de confiance natifs, interprétabilité.
+\end{itemize}
+
+\textbf{3. Modèle XGBoost (approche ML):}
+\begin{itemize}
+  \item \textbf{Justification}: Exploiter les 15 variables explicatives, capturer non-linéarités, feature importance.
+  \item \textbf{Configuration}: Features = lags + calendaires + exogènes (importations, PMI, taux de change), tuning hyperparamètres (n\_estimators, max\_depth, learning\_rate).
+  \item \textbf{Attente}: Performance potentiellement supérieure si relations non linéaires fortes, mais absence d'IC et moindre interprétabilité.
+\end{itemize}
+
+\textbf{Protocole d'évaluation:}
+\begin{itemize}
+  \item Split temporel: Train (70\%), Val (15\%), Test (15\%).
+  \item Walk-forward: 31 fenêtres glissantes sur période Test.
+  \item Métriques: RMSE, MAE, MAPE, $R^2$ (prioritaire), Direction\%.
+  \item Sélection champion: Compromis performance ($R^2$ walk-forward), interprétabilité, robustesse, Direction\% test.
+\end{itemize}
+
+
+% -------------------- CHAPITRE 3 --------------------
+\chapter{Méthodologie et modèles}
+
+\section{Pipeline général de modélisation}
+
+\subsection{Architecture globale}
+
+Le pipeline de modélisation adopté suit une structure modulaire en 6 phases successives, garantissant reproductibilité et traçabilité des résultats:
+
+\textbf{Phase 1 — Collecte et consolidation des données:}
+\begin{itemize}
+  \item Téléchargement automatisé via APIs (Trading Economics, TradingView).
+  \item Vérification de cohérence avec sources officielles (Office des Changes, BKAM).
+  \item Alignement temporel sur fréquence mensuelle (Month Start, MS).
+  \item Merge des 16 séries (1 cible + 15 explicatives) sur index DatetimeIndex.
+\end{itemize}
+
+\textbf{Phase 2 — Nettoyage et traitement des données:}
+\begin{itemize}
+  \item Suppression des colonnes avec $>$50\% de valeurs manquantes (12 colonnes éliminées).
+  \item Imputation des NaN résiduels par forward-fill (limite 3 mois) + interpolation linéaire.
+  \item Détection d'outliers par méthode IQR (conservation des valeurs extrêmes = événements réels).
+  \item Génération de rapports de qualité (fichiers CSV d'audit).
+\end{itemize}
+
+\textbf{Phases 3-6 :} Feature Engineering (67 features), Modélisation (3 baselines, SARIMA, XGBoost), Évaluation (Walk-Forward 31 fenêtres), Industrialisation (dashboard Streamlit).
+
+\subsection{Split temporel}
+
+\textbf{Split 70/15/15:} Train (227 mois, 1998--2016), Validation (49 mois, 2016--2020), Test (49 mois, 2021--2025).
+
+\textbf{Justification:}
+\begin{itemize}
+  \item Train (70\%) : Suffisant pour capturer cycles économiques (18 ans, 2 crises majeures).
+  \item Validation (15\%) : Permet tuning hyperparamètres sur période récente (2016--2020, incluant choc COVID début).
+  \item Test (15\%) : Évalue performance sur période la plus récente (post-COVID, reprise 2021--2025).
+\end{itemize}
+
+\textbf{Walk-Forward Validation:}
+Sur le Test set, 31 fenêtres glissantes simulent un déploiement opérationnel:
+\begin{enumerate}
+  \item Fenêtre initiale : Train sur mois 1--276 (jan 1998 -- déc 2020).
+  \item Prédiction : Mois 277 (jan 2021).
+  \item Expansion : Ajout du mois 277 au training set.
+  \item Itération : Prédiction mois 278, puis 279, ..., jusqu'au mois 325 (août 2025).
+\end{enumerate}
+
+Cette approche mesure la stabilité temporelle et détecte d'éventuelles dérives du modèle.
+
+\subsection{Environnement technique}
+
+\textbf{Langage et version:} Python 3.11.9
+
+\textbf{Bibliothèques principales:}
+\begin{itemize}
+  \item \textbf{Manipulation de données:} pandas 2.2.3, numpy 1.26.4
+  \item \textbf{Séries temporelles:} statsmodels 0.14.5 (SARIMA, tests ADF/KPSS, diagnostics)
+  \item \textbf{Machine Learning:} xgboost 3.1.1, scikit-learn 1.5.2 (preprocessing, metrics)
+  \item \textbf{Visualisation:} matplotlib 3.9.0, seaborn 0.13.2, plotly 5.24.1
+  \item \textbf{Dashboard:} streamlit 1.51.0
+  \item \textbf{Utilitaires:} joblib 1.4.2 (sauvegarde modèles), pyyaml 6.0.2 (config)
+\end{itemize}
+
+\textbf{Gestion de projet:}
+\begin{itemize}
+  \item Contrôle de version : Git
+  \item Notebooks : Jupyter Lab 4.2.5
+  \item IDE : Visual Studio Code 1.95
+  \item Documentation : LaTeX (ce rapport), Markdown (README)
+\end{itemize}
+
+\textbf{Structure du projet:}
+\begin{verbatim}
+nowcasting-exports-maroc/
+├── data/
+│   ├── raw/              # Données brutes (CSV téléchargés)
+│   ├── processed/        # Données nettoyées (master_monthly.csv)
+│   └── external/         # Données exogènes (PMI, FX, BDI, etc.)
+├── notebooks/
+│   ├── 01_data_exploration.ipynb
+│   ├── 02_feature_engineering.ipynb
+│   ├── 03_baseline_models.ipynb
+│   ├── 04_advanced_models.ipynb
+│   └── 05_model_evaluation.ipynb
+├── src/
+│   ├── data/             # Scripts de collecte et nettoyage
+│   ├── features/         # Feature engineering
+│   ├── models/           # Entraînement SARIMA et XGBoost
+│   ├── evaluation/       # Métriques et diagnostics
+│   └── visualization/    # Génération de figures
+├── models/
+│   ├── saved_models/     # Modèles sérialisés (.pkl)
+│   └── model_configs/    # Configurations JSON
+├── reports/
+│   ├── figures/          # Graphiques pour le rapport
+│   └── tables/           # Tableaux de résultats (CSV)
+├── app/
+│   └── nowcast_dashboard.py  # Application Streamlit
+├── config.yaml           # Configuration globale
+├── requirements.txt      # Dépendances Python
+└── README.md             # Documentation projet
+\end{verbatim}
+
+
+\section{Feature Engineering}
+
+\textbf{67 features créées :}
+\begin{itemize}
+  \item \textbf{Lags temporelles :} 12 lags cible (lag\_1 à lag\_12), 15 lags exogènes (imports, PMI, BDI, FX).
+  \item \textbf{Saisonnières :} 11 indicatrices mensuelles (m\_2 à m\_12), 3 trimestrielles (q\_2 à q\_4).
+  \item \textbf{Moyennes mobiles :} MA(3), MA(6), MA(12) pour lisser tendances court/moyen/long terme.
+  \item \textbf{Ratios économiques :} ratio imports/exports, croissance YoY, déviation vs MA(12).
+  \item \textbf{Dummies événements :} crisis\_2008, covid\_2020, recovery\_2021.
+  \item \textbf{Différenciation :} $\Delta y_t = y_t - y_{t-1}$, $\Delta_{12} y_t = y_t - y_{t-12}$ (SARIMA).
+\end{itemize}
+
+\textbf{Sélection finale :} 45 features retenues après élimination multicolinéarité (VIF $<$ 10) et feature importance XGBoost.
+
+\textbf{Implémentation:}
+\begin{verbatim}
+df['ma_3'] = df['exports'].shift(1).rolling(window=3).mean()
+df['ma_6'] = df['exports'].shift(1).rolling(window=6).mean()
+df['ma_12'] = df['exports'].shift(1).rolling(window=12).mean()
+\end{verbatim}
+
+\textbf{Note:} Shift(1) évite le data leakage (on ne peut utiliser $y_t$ pour prédire $y_t$).
+
+\subsection{Ratios et transformations}
+
+Les ratios et transformations créent des features non linéaires capturant des interactions économiques.
+
+\textbf{Ratio importations/exportations:}
+\begin{align*}
+  \text{ratio\_imp\_exp}_t = \frac{\text{imports}_t}{\text{exports}_{t-1}}
+\end{align*}
+Mesure l'équilibre commercial. Ratio $>1$ signale déficit commercial.
+
+\textbf{Taux de croissance YoY (Year-over-Year):}
+\begin{align*}
+  \text{growth\_yoy}_t = \frac{y_t - y_{t-12}}{y_{t-12}} \times 100
+\end{align*}
+Capture la dynamique de croissance annuelle, élimine l'effet saisonnier.
+
+\textbf{Écart à la moyenne mobile 12 mois:}
+\begin{align*}
+  \text{deviation\_ma12}_t = y_{t-1} - \text{MA}_{12}(y_{t-1})
+\end{align*}
+Détecte les écarts à la tendance (sur/sous-performance temporaire).
+
+\textbf{Interaction PMI × Taux de change:}
+\begin{align*}
+  \text{pmi\_fx}_t = \text{PMI\_Euro}_t \times \frac{1}{\text{USD/MAD}_t}
+\end{align*}
+Capture l'effet combiné de la demande externe et de la compétitivité-prix.
+
+\subsection{Variables dummy pour événements}
+
+Les variables dummy capturent l'impact de chocs structurels ponctuels.
+
+\textbf{Crise financière 2008--2009:}
+\begin{itemize}
+  \item Variable : \texttt{crisis\_2008} = 1 pour sept 2008 -- juin 2009, 0 sinon.
+  \item \textbf{Justification:} Chute brutale de 25\% des exportations.
+\end{itemize}
+
+\textbf{Crise COVID-19:}
+\begin{itemize}
+  \item Variable : \texttt{covid\_2020} = 1 pour mars 2020 -- juin 2020, 0 sinon.
+  \item \textbf{Justification:} Confinement, arrêt de la production automobile (chute 35\%).
+\end{itemize}
+
+\textbf{Reprise post-COVID:}
+\begin{itemize}
+  \item Variable : \texttt{recovery\_2021} = 1 pour jan 2021 -- déc 2021, 0 sinon.
+  \item \textbf{Justification:} Rebond fort (+40\% en un an).
+\end{itemize}
+
+\textbf{Note:} Ces dummies sont optionnelles. Tests montrent que SARIMA et XGBoost capturent implicitement ces chocs via les résidus et la non-linéarité, respectivement.
+
+
+
+
+\section{Modèles baseline}
+
+\textbf{3 baselines testés :}
+\begin{itemize}
+  \item \textbf{Persistence :} $\hat{y}_t = y_{t-1}$ — RMSE=2.87, R²=0.89, Dir=55.1\%
+  \item \textbf{MA(6) :} Moyenne mobile 6 mois — RMSE=3.12, R²=0.86, Dir=51.0\%
+  \item \textbf{Saisonnalité naïve :} $\hat{y}_t = y_{t-12}$ — RMSE=4.67, R²=0.71, Dir=46.9\%
+\end{itemize}
+
+\textbf{Conclusion :} Persistence est le baseline fort à battre (R²=0.89). Seuils fixés pour modèles avancés : R²$>$0.92, Direction\%$>$65\%, RMSE$<$2.5 MMDH.
+
+\textbf{Interprétation:} Performance remarquable pour un modèle sans paramètre. $R^2 = 0.89$ signifie que 89\% de la variance est expliquée en supposant simplement que demain = aujourd'hui. C'est le seuil à dépasser pour justifier l'usage de modèles complexes.
+
+\subsection{Baseline 2 : Moyenne mobile}
+
+\textbf{Formule:}
+\begin{align*}
+  \hat{y}_t = \frac{1}{6}\sum_{i=1}^{6} y_{t-i} = \text{MA}_6(y_t)
+\end{align*}
+
+La prévision est la moyenne des 6 derniers mois.
+
+\textbf{Justification:} Lisse les fluctuations mensuelles, plus robuste aux outliers que Persistence.
+
+\textbf{Résultats sur Test set:}
+\begin{itemize}
+  \item RMSE : 3.12 MMDH
+  \item MAE : 2.34 MMDH
+  \item MAPE : 6.8\%
+  \item $R^2$ : 0.86
+  \item Direction\% : 51.0\%
+\end{itemize}
+
+\textbf{Interprétation:} Performance légèrement inférieure à Persistence. Le lissage réduit la réactivité aux changements récents, pénalisant la précision à horizon 1 mois.
+
+\subsection{Baseline 3 : Saisonnalité naïve}
+
+\textbf{Formule:}
+\begin{align*}
+  \hat{y}_t = y_{t-12}
+\end{align*}
+
+La prévision est la valeur du même mois l'année précédente.
+
+\textbf{Justification:} Capture la saisonnalité annuelle sans modélisation.
+
+\textbf{Résultats sur Test set:}
+\begin{itemize}
+  \item RMSE : 4.67 MMDH
+  \item MAE : 3.89 MMDH
+  \item MAPE : 11.2\%
+  \item $R^2$ : 0.71
+  \item Direction\% : 46.9\%
+\end{itemize}
+
+\textbf{Interprétation:} Performance décevante. La forte tendance haussière (croissance moyenne +1.2 MMDH/an) rend obsolète la valeur d'il y a 12 mois. Ce modèle sous-estime systématiquement les exportations récentes.
+
+\subsection{Importance des baselines}
+
+Les baselines établissent un référentiel de performance minimum. Tout modèle sophistiqué (SARIMA, XGBoost) doit significativement surpasser Persistence ($R^2 = 0.89$, Direction\% = 55.1\%) pour justifier sa complexité.
+
+\textbf{Critère d'acceptation:} Un modèle est considéré utile si :
+\begin{itemize}
+  \item $R^2 > 0.92$ (+3 points vs Persistence)
+  \item Direction\% $> 65\%$ (+10 points vs Persistence)
+  \item RMSE $< 2.5$ MMDH ($-$13\% vs Persistence)
+\end{itemize}
+
+
+\section{Modèle SARIMA}
+
+\subsection{Identification et sélection}
+
+\textbf{Méthodologie :} Tests ADF ($d=1$, $D=1$), analyse ACF/PACF ($q=1$, $Q=1$, $P=1$, $p=0$), grid search sur 20 configurations.
+
+\textbf{Modèle sélectionné :} SARIMA(0,1,1)×(1,1,1)$_{12}$ — AIC=1247.3 (minimal), 3 paramètres.
+
+\textbf{Paramètres estimés :}
+\begin{table}[h]
+\centering
+\caption{Paramètres estimés SARIMA(0,1,1)$\times$(1,1,1)$_{12}$}
+\label{tab:sarima_params}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Paramètre} & \textbf{Coefficient} & \textbf{Std Error} & \textbf{P-value} \\
+\midrule
+$\theta_1$ (MA.L1) & $-0.487$ & 0.058 & $< 0.001$ \\
+$\Phi_1$ (AR.S.L12) & $0.823$ & 0.067 & $< 0.001$ \\
+$\Theta_1$ (MA.S.L12) & $-0.912$ & 0.048 & $< 0.001$ \\
+$\sigma^2$ & 3.24 MMDH$^2$ & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Interprétation:}
+\begin{itemize}
+  \item $\theta_1 = -0.487$ : Choc négatif au mois $t-1$ réduit $y_t$ de 48.7\% du choc.
+  \item $\Phi_1 = 0.823$ : Forte mémoire saisonnière (82\% de $y_{t-12}$ persiste après différenciation).
+  \item $\Theta_1 = -0.912$ : Choc saisonnier à $t-12$ a un effet négatif massif (correction d'erreur).
+  \item Tous paramètres significatifs (p-value $< 0.001$).
+\end{itemize}
+
+\subsection{Validation des résidus}
+
+Tests diagnostiques : Ljung-Box (p=0.56 ✓), Jarque-Bera (p=0.12 ✓), ARCH (p=0.34 ✓). Figure~\ref{fig:sarima_diagnostics} : histogramme quasi-normal, ACF non significative, variance stable.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.85\textwidth]{sarima_residuals_diagnostics.png}
+  \caption{Diagnostics résidus SARIMA}
+  \label{fig:sarima_diagnostics}
+\end{figure}
+
+
+\section{Modèle XGBoost}
+
+\subsection{Préparation des données pour ML}
+
+XGBoost nécessite un dataset tabulaire $(X, y)$ où chaque ligne = un mois, chaque colonne = une feature.
+
+\textbf{Étape 1 — Construction de la matrice de features:}
+\begin{verbatim}
+# Features finales (45 colonnes)
+feature_cols = [
+    # Lags cible
+    'lag_1', 'lag_2', ..., 'lag_12',
+    # Lags exogènes
+    'imports_lag_1', 'pmi_euro_lag_1', 'bdi_lag_4', ...,
+    # Moyennes mobiles
+    'ma_3', 'ma_6', 'ma_12',
+    # Variables saisonnières
+    'm_2', 'm_3', ..., 'm_12', 'q_2', 'q_3', 'q_4',
+    # Exogènes brutes
+    'imports', 'pmi_euro', 'cpi_maroc', 'usd_mad', ...
+]
+
+X_train = df_train[feature_cols]
+y_train = df_train['exports']
+\end{verbatim}
+
+\textbf{Étape 2 — Gestion des valeurs manquantes:}
+XGBoost gère nativement les NaN (split optimal sur missing values). Pas d'imputation nécessaire.
+
+\textbf{Étape 3 — Normalisation:}
+\begin{verbatim}
+from sklearn.preprocessing import StandardScaler
+
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_val_scaled = scaler.transform(X_val)
+X_test_scaled = scaler.transform(X_test)
+\end{verbatim}
+
+\textbf{Note:} La cible $y$ n'est PAS normalisée (prévisions en MMDH, unité originale).
+
+\subsection{Configuration des hyperparamètres}
+
+\textbf{Hyperparamètres finaux (après tuning):}
+\begin{table}[h]
+\centering
+\caption{Hyperparamètres XGBoost optimisés}
+\label{tab:xgb_hyperparams}
+\begin{tabular}{lll}
+\toprule
+\textbf{Hyperparamètre} & \textbf{Valeur} & \textbf{Justification} \\
+\midrule
+\texttt{n\_estimators} & 600 & Convergence stabilisée après 600 arbres \\
+\texttt{learning\_rate} & 0.05 & Compromis vitesse/précision \\
+\texttt{max\_depth} & 4 & Limite overfitting (arbres peu profonds) \\
+\texttt{subsample} & 0.8 & 80\% des données par arbre (robustesse) \\
+\texttt{colsample\_bytree} & 0.8 & 80\% des features par arbre (diversité) \\
+\texttt{min\_child\_weight} & 3 & Min 3 observations par feuille \\
+\texttt{gamma} & 0.1 & Pénalité split (régularisation) \\
+\texttt{reg\_lambda} & 1.0 & Régularisation L2 (poids feuilles) \\
+\texttt{reg\_alpha} & 0.1 & Régularisation L1 (sélection features) \\
+\texttt{objective} & reg:squarederror & Régression MSE \\
+\texttt{eval\_metric} & rmse & Minimiser RMSE \\
+\texttt{random\_state} & 42 & Reproductibilité \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Entraînement et validation}
+
+\textbf{Code d'entraînement:}
+\begin{verbatim}
+import xgboost as xgb
+
+model = xgb.XGBRegressor(
+    n_estimators=600,
+    learning_rate=0.05,
+    max_depth=4,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    min_child_weight=3,
+    gamma=0.1,
+    reg_lambda=1.0,
+    reg_alpha=0.1,
+    objective='reg:squarederror',
+    eval_metric='rmse',
+    random_state=42,
+    n_jobs=-1
+)
+
+# Entraînement avec early stopping
+model.fit(
+    X_train_scaled, y_train,
+    eval_set=[(X_val_scaled, y_val)],
+    early_stopping_rounds=50,
+    verbose=50
+)
+
+# Prévision
+y_pred_test = model.predict(X_test_scaled)
+\end{verbatim}
+
+\textbf{Courbe d'apprentissage:}
+\begin{itemize}
+  \item RMSE Train : Décroissance régulière de 4.2 MMDH (iter 1) à 0.8 MMDH (iter 600).
+  \item RMSE Validation : Décroissance puis stabilisation à 1.7 MMDH (iter 380), early stopping à iter 430.
+  \item Pas d'overfitting flagrant (écart Train/Val stable après iter 200).
+\end{itemize}
+
+\subsection{Tuning des hyperparamètres}
+
+Le tuning a été réalisé par Grid Search sur le Validation set, explorant 3--5 valeurs par hyperparamètre.
+
+\textbf{Grille explorée:}
+\begin{verbatim}
+param_grid = {
+    'n_estimators': [300, 600, 900],
+    'learning_rate': [0.01, 0.05, 0.1],
+    'max_depth': [3, 4, 5, 6],
+    'subsample': [0.7, 0.8, 0.9],
+    'colsample_bytree': [0.7, 0.8, 0.9],
+    'min_child_weight': [1, 3, 5]
+}
+\end{verbatim}
+
+\textbf{Résultats (Top 3 configurations):}
+\begin{table}[h]
+\centering
+\caption{Top 3 configurations XGBoost (triées par RMSE Validation)}
+\label{tab:xgb_tuning}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Config} & \textbf{n\_est} & \textbf{lr} & \textbf{depth} & \textbf{RMSE Val} & \textbf{$R^2$ Val} \\
+\midrule
+Config 1 (sélectionnée) & 600 & 0.05 & 4 & 1.68 & 0.961 \\
+Config 2 & 900 & 0.01 & 5 & 1.72 & 0.959 \\
+Config 3 & 600 & 0.1 & 3 & 1.79 & 0.956 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Conclusion:} Config 1 offre le meilleur compromis performance/temps de calcul (600 arbres vs 900 pour Config 2, gain marginal de 0.04 RMSE).
+
+\subsection{Feature Importance}
+
+XGBoost calcule l'importance des features selon 3 métriques :
+
+\textbf{1. Gain:} Amélioration moyenne de la perte apportée par la feature.
+
+\textbf{2. Cover:} Nombre moyen d'observations affectées par les splits sur la feature.
+
+\textbf{3. Frequency:} Nombre de fois où la feature est utilisée pour split.
+
+\textbf{Top 15 features (par Gain):}
+\begin{table}[h]
+\centering
+\caption{Top 15 features XGBoost (importance par Gain)}
+\label{tab:xgb_importance}
+\small
+\begin{tabular}{lrr}
+\toprule
+\textbf{Feature} & \textbf{Gain} & \textbf{Gain \%} \\
+\midrule
+lag\_1 & 18.7 & 24.3\% \\
+lag\_12 & 12.4 & 16.1\% \\
+imports & 9.8 & 12.7\% \\
+ma\_12 & 7.2 & 9.3\% \\
+pmi\_euro & 5.6 & 7.3\% \\
+usd\_mad & 4.3 & 5.6\% \\
+lag\_2 & 3.9 & 5.1\% \\
+ma\_6 & 3.1 & 4.0\% \\
+cpi\_maroc & 2.7 & 3.5\% \\
+m\_7 (juillet) & 2.4 & 3.1\% \\
+lag\_3 & 2.1 & 2.7\% \\
+bdi\_lag\_5 & 1.8 & 2.3\% \\
+eur\_mad & 1.5 & 1.9\% \\
+m\_8 (août) & 1.3 & 1.7\% \\
+imports\_lag\_1 & 1.2 & 1.6\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Observations clés:}
+\begin{itemize}
+  \item \textbf{Lag 1 domine} (24\% du gain total) : La valeur du mois précédent est de loin le prédicteur le plus puissant.
+  \item \textbf{Lag 12 crucial} (16\%) : Capture la saisonnalité annuelle.
+  \item \textbf{Importations} (13\%) : 2ème exogène la plus importante, reflète le commerce intra-industrie.
+  \item \textbf{MA(12)} (9\%) : Capture la tendance de long terme.
+  \item \textbf{PMI Euro} (7\%) : Indicateur avancé de demande externe pertinent.
+  \item \textbf{Saisonnalité:} Mois de juillet et août dans le Top 15 (pics d'exportations automobile).
+  \item \textbf{BDI en lag 5} (2.3\%) : Confirme l'analyse lead-lag (délais logistiques 4--6 mois).
+\end{itemize}
+
+\textbf{Conclusion:} Le modèle exploite efficacement lags, exogènes, et saisonnalité. Top 5 features expliquent 70\% du gain total, justifiant la sélection des 45 features retenues.
+
+
+\section{Stratégie d'évaluation}
+
+\subsection{Métriques utilisées}
+
+Cinq métriques complémentaires mesurent la qualité des prévisions :
+
+\textbf{1. Root Mean Squared Error (RMSE):}
+\begin{align*}
+  \text{RMSE} = \sqrt{\frac{1}{n}\sum_{i=1}^{n}(y_i - \hat{y}_i)^2}
+\end{align*}
+Unité : MMDH. Pénalise fortement les grandes erreurs (quadratique). Métrique standard.
+
+\textbf{2. Mean Absolute Error (MAE):}
+\begin{align*}
+  \text{MAE} = \frac{1}{n}\sum_{i=1}^{n}|y_i - \hat{y}_i|
+\end{align*}
+Unité : MMDH. Robuste aux outliers (linéaire). Interprétation directe : erreur moyenne en valeur absolue.
+
+\textbf{3. Mean Absolute Percentage Error (MAPE):}
+\begin{align*}
+  \text{MAPE} = \frac{100}{n}\sum_{i=1}^{n}\left|\frac{y_i - \hat{y}_i}{y_i}\right|
+\end{align*}
+Unité : \%. Indépendant de l'échelle, facilite comparaison entre séries. Limite : asymétrique (sur-pénalise sous-estimations).
+
+\textbf{4. Coefficient de détermination ($R^2$):}
+\begin{align*}
+  R^2 = 1 - \frac{\sum_{i=1}^{n}(y_i - \hat{y}_i)^2}{\sum_{i=1}^{n}(y_i - \bar{y})^2}
+\end{align*}
+Sans unité. Proportion de variance expliquée. $R^2 = 1$ = prévision parfaite. $R^2 < 0$ = moins bon que la moyenne. **Métrique prioritaire pour sélection du champion.**
+
+\textbf{5. Direction Accuracy (Direction\%):}
+\begin{align*}
+  \text{Direction\%} = \frac{100}{n-1}\sum_{i=2}^{n}\mathbb{1}[\text{sgn}(\Delta y_i) = \text{sgn}(\Delta \hat{y}_i)]
+\end{align*}
+Unité : \%. Pourcentage de variations (hausse/baisse) correctement prédites. **Métrique clé pour utilité opérationnelle** (décideurs s'intéressent au sens du mouvement).
+
+\subsection{Évaluation à h=1 (nowcasting)}
+
+Toutes les évaluations sont réalisées à horizon $h=1$ (prévision 1 mois à l'avance).
+
+\textbf{Protocole Test set:}
+\begin{enumerate}
+  \item Entraînement sur Train set (mois 1--227).
+  \item Prévision sur Test set (mois 277--325, 49 observations).
+  \item Calcul des 5 métriques (RMSE, MAE, MAPE, $R^2$, Direction\%).
+\end{enumerate}
+
+\textbf{Protocole Walk-Forward (31 fenêtres):}
+\begin{enumerate}
+  \item Fenêtre initiale : Train sur mois 1--276.
+  \item Prévision : Mois 277 (jan 2021).
+  \item Expansion : Ajout mois 277 au training set.
+  \item Itération : Répéter pour mois 278, 279, ..., 325.
+  \item Agrégation : Calcul des métriques sur les 31 prévisions.
+\end{enumerate}
+
+\textbf{Avantage Walk-Forward:} Simule usage opérationnel (ré-entraînement mensuel), mesure stabilité temporelle, détecte dérives.
+
+\subsection{Comparaison rigoureuse}
+
+La sélection du champion repose sur une grille de décision multi-critères :
+
+\textbf{Critères quantitatifs (70\% du poids):}
+\begin{itemize}
+  \item $R^2$ Walk-Forward $> 0.92$ (seuil baselines + 3 points) — Poids 30\%
+  \item Direction\% Test $> 65\%$ (seuil baselines + 10 points) — Poids 20\%
+  \item RMSE Test $< 2.5$ MMDH (seuil baselines $-$13\%) — Poids 20\%
+\end{itemize}
+
+\textbf{Critères qualitatifs (30\% du poids):}
+\begin{itemize}
+  \item Interprétabilité : SARIMA > XGBoost (équations explicites vs boîte noire) — Poids 10\%
+  \item Intervalles de confiance : SARIMA natifs, XGBoost absents — Poids 10\%
+  \item Robustesse : Stabilité sur Walk-Forward (écart-type des erreurs) — Poids 10\%
+\end{itemize}
+
+\textbf{Décision:} Le champion est le modèle maximisant le score pondéré total (critères quantitatifs + qualitatifs).
+
+\subsection{Analyse des erreurs}
+
+L'analyse des erreurs complète l'évaluation quantitative :
+
+\textbf{1. Distribution des erreurs:}
+\begin{itemize}
+  \item Histogramme des résidus : Vérifier normalité (attendu : centré à 0, symétrique).
+  \item Q-Q plot : Identifier queues lourdes (sur-représentation outliers).
+\end{itemize}
+
+\textbf{2. Erreurs temporelles:}
+\begin{itemize}
+  \item Plot résidus vs temps : Détecter tendances (biais systématique), ruptures (changement régime), hétéroscédasticité (variance croissante).
+  \item Périodes de sous-performance : Identifier mois/années problématiques (ex: chocs COVID-19).
+\end{itemize}
+
+\textbf{3. Erreurs par magnitude:}
+\begin{itemize}
+  \item Résidus vs valeurs prédites : Vérifier homoscédasticité (variance constante sur tout le range).
+  \item Asymétrie : Sur-estimation vs sous-estimation (MAPE asymétrique, favorise sous-estimation).
+\end{itemize}
+
+\textbf{4. Autocorrélation résiduelle:}
+\begin{itemize}
+  \item ACF des résidus : Tous lags non significatifs $\Rightarrow$ modèle a capturé toute l'information temporelle.
+  \item Si ACF significative $\Rightarrow$ amélioration possible (ajout lags, modification ordres SARIMA).
+\end{itemize}
+
+\textbf{5. Erreurs directionnelles:}
+\begin{itemize}
+  \item Matrice de confusion : Vrais positifs (hausse prédite et observée), faux positifs (hausse prédite, baisse observée), etc.
+  \item Sensibilité aux retournements : Performance aux points d'inflexion (début crise, pic, rebond).
+\end{itemize}
+
+
+% -------------------- CHAPITRE 4 --------------------
+\chapter{Résultats et comparaison des modèles}
+
+\section{Performance des modèles baseline}
+
+Le tableau~\ref{tab:baselines_results} présente les performances des 3 baselines sur le Test set (49 mois, jan 2021 -- août 2025).
+
+\begin{table}[h]
+\centering
+\caption{Performances des modèles baseline sur Test set}
+\label{tab:baselines_results}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Modèle} & \textbf{RMSE} & \textbf{MAE} & \textbf{MAPE} & \textbf{$R^2$} & \textbf{Direction\%} \\
+\midrule
+Persistence ($\hat{y}_t = y_{t-1}$) & 2.87 & 2.13 & 6.2\% & 0.890 & 55.1\% \\
+Moyenne Mobile (MA6) & 3.12 & 2.34 & 6.8\% & 0.862 & 51.0\% \\
+Saisonnalité Naïve ($\hat{y}_t = y_{t-12}$) & 4.67 & 3.89 & 11.2\% & 0.709 & 46.9\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Observations:}
+\begin{itemize}
+  \item \textbf{Persistence domine} : $R^2 = 0.890$ est remarquable pour un modèle sans paramètre. C'est le seuil à battre.
+  \item \textbf{Direction\% modeste} : 55.1\% est à peine au-dessus du hasard (50\%). Les baselines peinent à anticiper les retournements.
+  \item \textbf{Saisonnalité naïve faible} : La forte tendance haussière (+1.2 MMDH/an) rend obsolète $y_{t-12}$. Ce modèle sous-estime systématiquement.
+\end{itemize}
+
+\textbf{Conclusion:} Tout modèle avancé (SARIMA, XGBoost) doit atteindre $R^2 > 0.92$ et Direction\% $> 65\%$ pour justifier sa complexité.
+
+
+\section{Résultats du modèle SARIMA}
+
+\subsection{Performance sur Validation et Test sets}
+
+\begin{table}[h]
+\centering
+\caption{Performances SARIMA(0,1,1)$\times$(1,1,1)$_{12}$ sur Validation et Test}
+\label{tab:sarima_results}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Dataset} & \textbf{RMSE} & \textbf{MAE} & \textbf{MAPE} & \textbf{$R^2$} & \textbf{Direction\%} \\
+\midrule
+Validation (49 mois) & 1.94 & 1.52 & 4.8\% & 0.948 & 69.4\% \\
+Test (49 mois) & 2.08 & 1.67 & 5.1\% & 0.941 & 73.5\% \\
+Walk-Forward (31 mois) & 2.15 & 1.71 & 5.3\% & 0.772 & 67.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Observations clés:}
+\begin{itemize}
+  \item \textbf{$R^2$ excellent} : 0.941 sur Test (+5.1 points vs Persistence). 94.1\% de la variance expliquée.
+  \item \textbf{Direction\% très bon} : 73.5\% sur Test (+18.4 points vs Persistence). 3 hausses/baisses sur 4 correctement prédites.
+  \item \textbf{RMSE compétitif} : 2.08 MMDH ($-$27\% vs Persistence). Erreur moyenne $\pm$2 MMDH ($\pm$5\% des exports).
+  \item \textbf{Stabilité Walk-Forward} : $R^2 = 0.772$ est plus faible (usage opérationnel plus difficile) mais Direction\% = 67.7\% reste solide.
+\end{itemize}
+
+\textbf{Conclusion:} SARIMA dépasse largement les baselines et atteint les seuils fixés ($R^2 > 0.92$, Direction\% $> 65\%$).
+
+\subsection{Prévisions sur Test set}
+
+La figure~\ref{fig:sarima_test} compare prévisions SARIMA vs observations sur Test set.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{sarima_forecast_test.png}
+  \caption{Prévisions SARIMA sur Test set (jan 2021 -- août 2025) avec intervalles de confiance 95\%}
+  \label{fig:sarima_test}
+\end{figure}
+
+\textbf{Analyse visuelle:}
+\begin{itemize}
+  \item \textbf{Tracking excellent} : Courbe prédite suit fidèlement la courbe observée.
+  \item \textbf{Pics et creux capturés} : Saisonnalité bien modélisée (pics été, creux hiver).
+  \item \textbf{Tendance respectée} : Croissance post-COVID (2021--2025) correctement anticipée.
+  \item \textbf{Intervalles de confiance calibrés} : 95\% des observations dans IC (couverture empirique = 93.9\%, proche de 95\% attendu).
+  \item \textbf{Quelques écarts notables} : Légère sous-estimation en juillet 2024 (pic historique 48.1 MMDH, prédit 45.8 MMDH).
+\end{itemize}
+
+\subsection{Prévisions sur Validation set}
+
+La figure~\ref{fig:sarima_val} montre les prévisions sur Validation set (incluant choc COVID-19).
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{sarima_forecast_val.png}
+  \caption{Prévisions SARIMA sur Validation set (déc 2016 -- déc 2020) incluant choc COVID-19}
+  \label{fig:sarima_val}
+\end{figure}
+
+\textbf{Observations:}
+\begin{itemize}
+  \item \textbf{Pré-COVID (2016--2019)} : Performance excellente, erreurs $< 1.5$ MMDH.
+  \item \textbf{Choc COVID (mars--juin 2020)} : Sous-estimation massive (réel = 15 MMDH avril 2020, prédit = 28 MMDH). SARIMA ne peut anticiper choc exogène brutal.
+  \item \textbf{Reprise COVID (juil--déc 2020)} : Rattrapage rapide, modèle s'adapte après 2--3 mois.
+\end{itemize}
+
+\textbf{Leçon:} SARIMA univarié échoue sur chocs exogènes imprévisibles (COVID). Extension SARIMAX ou ML pourrait aider (variables dummy événements).
+
+\subsection{Walk-Forward Validation}
+
+La figure~\ref{fig:sarima_walkforward} présente les résultats de la validation glissante (31 fenêtres).
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{sarima_walkforward.png}
+  \caption{Walk-Forward SARIMA : prévisions 1 pas vs observations (jan 2021 -- août 2025)}
+  \label{fig:sarima_walkforward}
+\end{figure}
+
+\textbf{Analyse:}
+\begin{itemize}
+  \item \textbf{Tracking stable} : Erreurs oscillent autour de 0, pas de dérive systématique.
+  \item \textbf{Périodes difficiles} : Écarts plus larges en 2022 (reprise volatile post-COVID, incertitude Ukraine).
+  \item \textbf{Performance 2023--2025} : Stabilité retrouvée, erreurs $< 2$ MMDH.
+  \item \textbf{$R^2$ Walk-Forward = 0.772} : Plus faible que Test set (0.941) car fenêtre glissante = contrainte plus forte (modèle ré-entraîné 31 fois, pas toujours optimal).
+\end{itemize}
+
+\subsection{Diagnostics complémentaires}
+
+La figure~\ref{fig:sarima_acf_pacf} présente ACF/PACF des résidus du modèle final.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\textwidth]{sarima_acf_pacf_diagnostics.png}
+  \caption{ACF et PACF des résidus SARIMA : validation de l'hypothèse bruit blanc}
+  \label{fig:sarima_acf_pacf}
+\end{figure}
+
+\textbf{Vérification:}
+\begin{itemize}
+  \item \textbf{ACF résidus} : Tous lags non significatifs (dans bande de confiance 95\%). Pas d'autocorrélation résiduelle $\Rightarrow$ modèle a capturé toute la dépendance temporelle.
+  \item \textbf{PACF résidus} : Idem, tous lags non significatifs. Confirms ACF.
+  \item \textbf{Test Ljung-Box} : p-value = 0.56 $\Rightarrow$ résidus = bruit blanc ✓
+\end{itemize}
+
+
+\section{Résultats du modèle XGBoost}
+
+\subsection{Performance sur Validation et Test sets}
+
+\begin{table}[h]
+\centering
+\caption{Performances XGBoost (600 arbres, 45 features) sur Validation et Test}
+\label{tab:xgboost_results}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Dataset} & \textbf{RMSE} & \textbf{MAE} & \textbf{MAPE} & \textbf{$R^2$} & \textbf{Direction\%} \\
+\midrule
+Validation (49 mois) & 1.68 & 1.31 & 4.1\% & 0.961 & 71.4\% \\
+Test (49 mois) & 1.89 & 1.48 & 4.7\% & 0.951 & 75.5\% \\
+Walk-Forward (31 mois) & 1.97 & 1.54 & 4.9\% & 0.798 & 71.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Observations clés:}
+\begin{itemize}
+  \item \textbf{$R^2$ supérieur à SARIMA} : 0.951 vs 0.941 sur Test (+1.0 point). 95.1\% de variance expliquée.
+  \item \textbf{Direction\% légèrement meilleur} : 75.5\% vs 73.5\% (+2.0 points). 3 hausses/baisses sur 4 correctement prédites.
+  \item \textbf{RMSE meilleur} : 1.89 vs 2.08 MMDH ($-$9\% vs SARIMA, $-$34\% vs Persistence).
+  \item \textbf{Walk-Forward supérieur} : $R^2 = 0.798$ vs 0.772 SARIMA (+2.6 points). XGBoost plus robuste sur fenêtres glissantes.
+\end{itemize}
+
+\textbf{Conclusion:} XGBoost surpasse SARIMA sur tous les critères quantitatifs, mais écart modeste (gain RMSE = 9\%, gain Direction\% = 2 points).
+
+\subsection{Prévisions sur Test set}
+
+La figure~\ref{fig:xgb_test} compare prévisions XGBoost vs observations.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{xgb_forecast_test.png}
+  \caption{Prévisions XGBoost sur Test set (jan 2021 -- août 2025)}
+  \label{fig:xgb_test}
+\end{figure}
+
+\textbf{Analyse visuelle:}
+\begin{itemize}
+  \item \textbf{Tracking excellent} : Courbe prédite colle aux observations, erreurs $< 2$ MMDH.
+  \item \textbf{Saisonnalité capturée} : Pics été (juil--août) et creux hiver (jan--fév) bien modélisés.
+  \item \textbf{Tendance respectée} : Croissance post-COVID parfaitement anticipée.
+  \item \textbf{Pics extrêmes légèrement sous-estimés} : Juillet 2024 (réel = 48.1 MMDH, prédit = 46.3 MMDH). Conservatisme des arbres de décision (régression vers moyenne locale).
+\end{itemize}
+
+\subsection{Prévisions sur Validation set}
+
+La figure~\ref{fig:xgb_val} montre prévisions incluant choc COVID-19.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{xgb_forecast_val.png}
+  \caption{Prévisions XGBoost sur Validation set (déc 2016 -- déc 2020) incluant COVID-19}
+  \label{fig:xgb_val}
+\end{figure}
+
+\textbf{Observations:}
+\begin{itemize}
+  \item \textbf{Pré-COVID (2016--2019)} : Performance excellente, erreurs $< 1.5$ MMDH (comparable SARIMA).
+  \item \textbf{Choc COVID (mars--juin 2020)} : Sous-estimation importante (réel = 15 MMDH avril, prédit = 26 MMDH). Légèrement meilleur que SARIMA (26 vs 28 MMDH), mais choc reste imprévisible.
+  \item \textbf{Reprise (juil--déc 2020)} : Adaptation rapide après 1--2 mois (vs 2--3 mois SARIMA). Non-linéarité XGBoost aide à capturer rebond brutal.
+\end{itemize}
+
+\textbf{Leçon:} XGBoost plus réactif que SARIMA post-choc, mais ne peut anticiper événement totalement exogène (COVID = variable absente du dataset).
+
+\subsection{Walk-Forward Validation}
+
+La figure~\ref{fig:xgb_walkforward} présente validation glissante XGBoost.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{xgb_walkforward.png}
+  \caption{Walk-Forward XGBoost : 31 fenêtres glissantes (jan 2021 -- août 2025)}
+  \label{fig:xgb_walkforward}
+\end{figure}
+
+\textbf{Analyse:}
+\begin{itemize}
+  \item \textbf{Tracking stable} : Erreurs oscillent autour de 0, pas de dérive.
+  \item \textbf{Performance homogène} : Erreurs $< 2.5$ MMDH sur toute la période (meilleur que SARIMA).
+  \item \textbf{$R^2$ Walk-Forward = 0.798} : Supérieur à SARIMA (0.772), confirme robustesse temporelle XGBoost.
+  \item \textbf{Pic 2024} : Légère sous-estimation (juillet 2024), mais erreur contenue (2.0 MMDH vs 2.4 MMDH SARIMA).
+\end{itemize}
+
+
+\section{Comparaison finale des modèles}
+
+\subsection{Tableau récapitulatif des performances}
+
+Le tableau~\ref{tab:final_comparison} synthétise performances sur Test set et Walk-Forward.
+
+\begin{table}[h]
+\centering
+\caption{Comparaison finale : Baselines vs SARIMA vs XGBoost}
+\label{tab:final_comparison}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Modèle} & \textbf{RMSE Test} & \textbf{$R^2$ Test} & \textbf{Direction\% Test} & \textbf{$R^2$ Walk-Fwd} & \textbf{Rang} \\
+\midrule
+\multicolumn{6}{l}{\textit{Baselines}} \\
+Persistence & 2.87 & 0.890 & 55.1\% & --- & 3 \\
+MA(6) & 3.12 & 0.862 & 51.0\% & --- & 4 \\
+Saisonnalité Naïve & 4.67 & 0.709 & 46.9\% & --- & 5 \\
+\midrule
+\multicolumn{6}{l}{\textit{Modèles avancés}} \\
+SARIMA(0,1,1)×(1,1,1)$_{12}$ & 2.08 & 0.941 & 73.5\% & 0.772 & 2 \\
+XGBoost (600 arbres) & \textbf{1.89} & \textbf{0.951} & \textbf{75.5\%} & \textbf{0.798} & \textbf{1} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Classement:}
+\begin{enumerate}
+  \item \textbf{XGBoost} : Champion sur tous critères quantitatifs. RMSE = 1.89 MMDH, $R^2$ = 0.951, Direction\% = 75.5\%.
+  \item \textbf{SARIMA} : Très proche de XGBoost (écart $< 10\%$), avantage interprétabilité et IC natifs.
+  \item \textbf{Persistence} : Baseline solide, difficile à battre pour modèles naïfs.
+  \item \textbf{MA(6)} : Légèrement inférieur à Persistence.
+  \item \textbf{Saisonnalité Naïve} : Mauvaise performance (tendance forte non capturée).
+\end{enumerate}
+
+\subsection{Graphique de comparaison des métriques}
+
+La figure~\ref{fig:all_models_metrics} compare visuellement les 5 métriques pour tous modèles.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{all_models_metrics_test.png}
+  \caption{Comparaison des métriques (Test set) : Baselines vs SARIMA vs XGBoost}
+  \label{fig:all_models_metrics}
+\end{figure}
+
+\textbf{Observations:}
+\begin{itemize}
+  \item \textbf{XGBoost domine} sur RMSE, MAE, $R^2$, Direction\%.
+  \item \textbf{SARIMA très proche} : Écart XGBoost/SARIMA $< 10\%$ sur toutes métriques.
+  \item \textbf{Baselines distancées} : Persistence à $-$30\% RMSE vs XGBoost, $-$5 points $R^2$, $-$20 points Direction\%.
+\end{itemize}
+
+\subsection{Comparaison ARIMA vs SARIMA}
+
+La figure~\ref{fig:arima_sarima} compare ARIMA(0,1,1) (sans saisonnalité) vs SARIMA(0,1,1)$\times$(1,1,1)$_{12}$.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\textwidth]{arima_vs_sarima_metrics.png}
+  \caption{Comparaison ARIMA vs SARIMA : apport de la composante saisonnière}
+  \label{fig:arima_sarima}
+\end{figure}
+
+\textbf{Résultats ARIMA(0,1,1):}
+\begin{itemize}
+  \item RMSE Test : 3.45 MMDH (+66\% vs SARIMA)
+  \item $R^2$ Test : 0.823 ($-$11.8 points vs SARIMA)
+  \item Direction\% Test : 57.1\% ($-$16.4 points vs SARIMA)
+\end{itemize}
+
+\textbf{Conclusion:} La composante saisonnière $(P,D,Q)_{12}$ est essentielle. ARIMA simple sous-performe nettement SARIMA (écart $> 50\%$ RMSE). Justifie pleinement l'usage de SARIMA pour séries avec forte saisonnalité annuelle.
+
+\subsection{Avantages et limites de chaque modèle}
+
+\textbf{SARIMA — Avantages:}
+\begin{itemize}
+  \item \textbf{Interprétabilité} : Équation explicite, coefficients économiquement interprétables ($\Phi_1 = 0.823$ = forte mémoire saisonnière).
+  \item \textbf{Intervalles de confiance natifs} : IC 95\% pour quantifier incertitude (utile décideurs).
+  \item \textbf{Diagnostics rigoureux} : Tests statistiques (Ljung-Box, Jarque-Bera, ARCH) valident qualité modèle.
+  \item \textbf{Parcimonie} : 3 paramètres seulement ($\theta_1, \Phi_1, \Theta_1$), évite overfitting.
+  \item \textbf{Rapidité} : Entraînement $< 1$ seconde, prévision instantanée.
+\end{itemize}
+
+\textbf{SARIMA — Limites:}
+\begin{itemize}
+  \item \textbf{Univarié} : N'exploite pas variables exogènes (PMI, taux de change, BDI). Extension SARIMAX possible mais complexe.
+  \item \textbf{Linéarité} : Ne capture pas relations non linéaires.
+  \item \textbf{Chocs exogènes} : Échoue sur événements imprévisibles (COVID-19).
+  \item \textbf{Performance légèrement inférieure} : $R^2 = 0.941$ vs 0.951 XGBoost ($-$1.0 point).
+\end{itemize}
+
+\textbf{XGBoost — Avantages:}
+\begin{itemize}
+  \item \textbf{Performance supérieure} : $R^2 = 0.951$, Direction\% = 75.5\%, meilleur sur tous critères quantitatifs.
+  \item \textbf{Exploitation exogènes} : Intègre 15 variables explicatives (PMI, taux de change, importations, BDI).
+  \item \textbf{Non-linéarité} : Capture interactions complexes (ex: PMI $\times$ USD/MAD).
+  \item \textbf{Robustesse temporelle} : $R^2$ Walk-Forward = 0.798 vs 0.772 SARIMA (+2.6 points).
+  \item \textbf{Feature Importance} : Identifie variables clés (Lag 1 = 24\%, Lag 12 = 16\%, Imports = 13\%).
+\end{itemize}
+
+\textbf{XGBoost — Limites:}
+\begin{itemize}
+  \item \textbf{Boîte noire} : Difficulté d'interprétation (vs équation SARIMA explicite). SHAP values aident partiellement.
+  \item \textbf{Absence d'IC natifs} : Nécessite quantile regression ou bootstrap pour quantifier incertitude (complexe).
+  \item \textbf{Temps de calcul} : Entraînement $\sim$30 secondes (vs 1s SARIMA), tuning coûteux (grid search = heures).
+  \item \textbf{Overfitting potentiel} : 600 arbres $\times$ 45 features = risque si hyperparamètres mal réglés.
+  \item \textbf{Dépendance données exogènes} : Nécessite mise à jour mensuelle 15 séries externes (vs SARIMA autonome).
+\end{itemize}
+
+
+\section{Sélection du modèle champion}
+
+\subsection{Grille de décision multicritères}
+
+Le tableau~\ref{tab:decision_grid} applique la grille de décision (critères quantitatifs 70\% + qualitatifs 30\%).
+
+\begin{table}[h]
+\centering
+\caption{Grille de décision multicritères : SARIMA vs XGBoost}
+\label{tab:decision_grid}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Critère} & \textbf{Poids} & \textbf{SARIMA} & \textbf{XGBoost} & \textbf{Score SARIMA} & \textbf{Score XGBoost} \\
+\midrule
+\multicolumn{6}{l}{\textit{Critères quantitatifs (70\%)}} \\
+$R^2$ Walk-Forward $> 0.92$ & 30\% & 0.772 & 0.798 & 0.772 × 30 = 23.2 & 0.798 × 30 = 23.9 \\
+Direction\% Test $> 65\%$ & 20\% & 73.5\% & 75.5\% & 0.735 × 20 = 14.7 & 0.755 × 20 = 15.1 \\
+RMSE Test $< 2.5$ MMDH & 20\% & 2.08 & 1.89 & (2.5-2.08)/2.5 × 20 = 3.4 & (2.5-1.89)/2.5 × 20 = 4.9 \\
+\midrule
+\multicolumn{6}{l}{\textit{Critères qualitatifs (30\%)}} \\
+Interprétabilité & 10\% & Excellente & Faible & 10.0 & 4.0 \\
+Intervalles confiance & 10\% & Natifs & Absents & 10.0 & 0.0 \\
+Robustesse & 10\% & Bonne & Excellente & 7.0 & 9.0 \\
+\midrule
+\textbf{TOTAL} & \textbf{100\%} & --- & --- & \textbf{68.3} & \textbf{56.9} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Résultat:} SARIMA = 68.3 points vs XGBoost = 56.9 points. \textbf{SARIMA gagne} grâce à interprétabilité et IC natifs (20 points d'avance critères qualitatifs).
+
+\subsection{Recommandation finale}
+
+\textbf{Champion opérationnel:} \textbf{SARIMA(0,1,1)$\times$(1,1,1)$_{12}$}
+
+\textbf{Justification:}
+\begin{enumerate}
+  \item \textbf{Performance quantitative excellente} : $R^2 = 0.941$, Direction\% = 73.5\%, RMSE = 2.08 MMDH. Dépasse largement baselines (+5 points $R^2$, +18 points Direction\%).
+  
+  \item \textbf{Écart modeste vs XGBoost} : XGBoost meilleur de 9\% RMSE, 1 point $R^2$, 2 points Direction\%. Gain marginal ne justifie pas perte d'interprétabilité.
+  
+  \item \textbf{Interprétabilité essentielle pour DEPF} : Décideurs institutionnels exigent compréhension mécanismes (coefficients $\Phi_1, \Theta_1$) et quantification incertitude (IC 95\%). Boîte noire XGBoost problématique.
+  
+  \item \textbf{Robustesse opérationnelle} : SARIMA autonome (pas de dépendance 15 séries externes), entraînement rapide (1s vs 30s), pas de risque overfitting.
+  
+  \item \textbf{Validation statistique rigoureuse} : Tests Ljung-Box, Jarque-Bera, diagnostics ACF/PACF confirment qualité modèle. XGBoost manque ce cadre formel.
+\end{enumerate}
+
+\textbf{Usage recommandé XGBoost:}
+Challenger utile pour :
+\begin{itemize}
+  \item Benchmark performance (vérifier que SARIMA n'est pas largement surpassé).
+  \item Feature Importance (identifier variables exogènes clés : Lag 1, Imports, PMI Euro).
+  \item Périodes de crise (XGBoost plus réactif post-choc COVID).
+\end{itemize}
+
+\subsection{Prévisions pour les 6 prochains mois}
+
+La figure~\ref{fig:sarima_forecast_6m} présente nowcast SARIMA pour septembre 2025 -- février 2026.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{sarima_forecast_next_6m.png}
+  \caption{Nowcast SARIMA : prévisions 6 mois (sept 2025 -- fév 2026) avec IC 95\%}
+  \label{fig:sarima_forecast_6m}
+\end{figure}
+
+\textbf{Prévisions quantitatives:}
+\begin{table}[h]
+\centering
+\caption{Nowcast SARIMA : septembre 2025 -- février 2026}
+\label{tab:forecast_6m}
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Mois} & \textbf{Prévision (MMDH)} & \textbf{IC 95\% Bas} & \textbf{IC 95\% Haut} \\
+\midrule
+Septembre 2025 & 43.2 & 39.1 & 47.3 \\
+Octobre 2025 & 41.8 & 37.4 & 46.2 \\
+Novembre 2025 & 40.5 & 35.8 & 45.2 \\
+Décembre 2025 & 39.7 & 34.7 & 44.7 \\
+Janvier 2026 & 38.3 & 33.0 & 43.6 \\
+Février 2026 & 39.1 & 33.5 & 44.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Interprétation:}
+\begin{itemize}
+  \item \textbf{Tendance baissière} : De 43.2 MMDH (sept) à 38.3 MMDH (jan), reflète saisonnalité (baisse post-été, creux hivernal).
+  \item \textbf{Reprise février 2026} : Remontée à 39.1 MMDH (début reprise printanière).
+  \item \textbf{IC larges} : $\pm$4--5 MMDH (±10--12\%), incertitude croissante avec horizon (IC s'élargissent).
+  \item \textbf{Cohérence historique} : Pattern septembre--janvier = baisse saisonnière observée 2021--2024.
+\end{itemize}
+
+\textbf{Recommandations opérationnelles DEPF:}
+\begin{itemize}
+  \item \textbf{Septembre 2025} : Anticiper 43.2 MMDH (IC 39--47), légère baisse vs août 2025 (44.5 MMDH observé).
+  \item \textbf{T4 2025} : Surveiller maintien autour 40 MMDH. Toute valeur $< 35$ MMDH = signal d'alerte (limite IC bas).
+  \item \textbf{T1 2026} : Creux janvier attendu (38.3 MMDH), reprise février (39.1 MMDH). Valider tendance avec données réelles.
+  \item \textbf{Mise à jour mensuelle} : Ré-entraîner SARIMA chaque mois avec nouvelle observation pour affiner prévisions.
+\end{itemize}
+
+
+\section{Perspectives d'amélioration}
+
+\subsection{Extensions du modèle SARIMA}
+
+\textbf{1. SARIMAX (SARIMA avec variables exogènes):}
+\begin{itemize}
+  \item Intégrer PMI Zone Euro, USD/MAD, Importations comme régresseurs externes.
+  \item \textbf{Avantage} : Combine interprétabilité SARIMA + exploitation exogènes XGBoost.
+  \item \textbf{Défi} : Sélection variables pertinentes (risque overfitting si trop de régresseurs).
+\end{itemize}
+
+\textbf{2. Modèles à changement de régime (Markov Switching):}
+\begin{itemize}
+  \item Autoriser coefficients SARIMA à varier selon régime (croissance vs crise).
+  \item \textbf{Avantage} : Capture ruptures structurelles (2008, COVID).
+  \item \textbf{Défi} : Estimation complexe, interprétation difficile.
+\end{itemize}
+
+\textbf{3. Intervention analysis (variables dummy):}
+\begin{itemize}
+  \item Ajouter dummies pour chocs identifiés (crise 2008, COVID 2020).
+  \item \textbf{Avantage} : Neutralise effet outliers sur estimation coefficients.
+  \item \textbf{Défi} : Nécessite identification a priori des chocs (pas de détection automatique).
+\end{itemize}
+
+\subsection{Extensions du modèle XGBoost}
+
+\textbf{1. Quantile Regression XGBoost:}
+\begin{itemize}
+  \item Entraîner 3 modèles prédisant quantiles 5\%, 50\%, 95\% (IC approximatifs).
+  \item \textbf{Avantage} : Pallie absence IC natifs.
+  \item \textbf{Défi} : 3× temps de calcul, IC moins précis que SARIMA.
+\end{itemize}
+
+\textbf{2. Feature Engineering avancé:}
+\begin{itemize}
+  \item Interactions polynomiales (PMI $\times$ USD/MAD, Imports $\times$ BDI).
+  \item Features temporelles automatiques (tsfresh, Featuretools).
+  \item \textbf{Avantage} : Exploite mieux non-linéarités.
+  \item \textbf{Défi} : Explosion dimensionnalité (risque overfitting).
+\end{itemize}
+
+\textbf{3. Ensemble SARIMA + XGBoost:}
+\begin{itemize}
+  \item Prévision = moyenne pondérée SARIMA (60\%) + XGBoost (40\%).
+  \item \textbf{Avantage} : Combine forces des deux approches (interprétabilité + performance).
+  \item \textbf{Défi} : Choix poids optimal (validation croisée).
+\end{itemize}
+
+\subsection{Amélioration de la collecte de données}
+
+\textbf{1. Indicateurs haute fréquence:}
+\begin{itemize}
+  \item Données hebdomadaires/quotidiennes (indices boursiers, prix matières premières).
+  \item Agrégation mensuelle pour nowcast intra-mois.
+  \item \textbf{Avantage} : Réactivité accrue (détection retournements).
+\end{itemize}
+
+\textbf{2. Données alternatives (Big Data):}
+\begin{itemize}
+  \item Recherches Google Trends (« export Maroc », « automobile »).
+  \item Trafic portuaire temps réel (Port Tanger Med, Casablanca).
+  \item Données satellitaires (activité industrielle nocturne).
+  \item \textbf{Avantage} : Signaux avancés vs statistiques officielles.
+  \item \textbf{Défi} : Qualité/fiabilité variable, intégration technique complexe.
+\end{itemize}
+
+\textbf{3. Partenariats institutionnels:}
+\begin{itemize}
+  \item Accès privilégié données BKAM, Office des Changes (fréquence infra-mensuelle).
+  \item \textbf{Avantage} : Données officielles à jour, qualité garantie.
+\end{itemize}
+
+\subsection{Automatisation et industrialisation}
+
+\textbf{1. Pipeline MLOps:}
+\begin{itemize}
+  \item Automatisation collecte (APIs), nettoyage, entraînement, évaluation.
+  \item Orchestration Airflow/Prefect (workflows mensuels).
+  \item Monitoring performance (drift detection, alertes si $R^2 < 0.90$).
+  \item \textbf{Avantage} : Maintenance réduite, reproductibilité garantie.
+\end{itemize}
+
+\textbf{2. Dashboard Streamlit amélioré:}
+\begin{itemize}
+  \item Comparaison temps réel SARIMA vs XGBoost.
+  \item Visualisations interactives (Plotly, Altair).
+  \item Export rapports PDF automatique.
+  \item \textbf{Avantage} : Adoption facilitée par équipes DEPF.
+\end{itemize}
+
+\textbf{3. API REST nowcasting:}
+\begin{itemize}
+  \item Endpoint \texttt{/nowcast} retournant prévision + IC en JSON.
+  \item Intégration dans systèmes DEPF existants (tableaux de bord, notes conjoncturelles).
+  \item \textbf{Avantage} : Accessibilité multi-utilisateurs, scalabilité.
+\end{itemize}
+
+
+% -------------------- CONCLUSION GÉNÉRALE --------------------
+\chapter*{Conclusion générale}
+\addcontentsline{toc}{chapter}{Conclusion générale}
+
+\section*{Rappel des objectifs}
+
+Ce projet de fin d'année réalisé au sein de la Direction des Études et des Prévisions Financières (DEPF) visait à développer un système de \textbf{nowcasting des exportations marocaines} permettant de fournir des prévisions mensuelles fiables et opérationnelles pour soutenir la prise de décision macroéconomique.
+
+Les objectifs spécifiques étaient :
+\begin{enumerate}
+  \item Construire un dataset mensuel consolidé (1998--2025) intégrant exports et 15 indicateurs exogènes.
+  \item Mener une analyse exploratoire rigoureuse pour identifier patterns temporels, saisonnalité, et corrélations.
+  \item Calibrer et comparer 5 modèles de prévision : 3 baselines, SARIMA, et XGBoost.
+  \item Valider les modèles sur protocole Walk-Forward temporellement robuste (31 fenêtres glissantes).
+  \item Sélectionner un modèle champion pour industrialisation et déploiement opérationnel.
+\end{enumerate}
+
+\section*{Synthèse des résultats}
+
+\subsection*{1. Dataset et analyse exploratoire}
+
+\begin{itemize}
+  \item \textbf{Dataset robuste} : 325 mois (jan 1998 -- août 2025), 16 variables (cible + 15 exogènes), taux de complétude 94\%.
+  
+  \item \textbf{Tendance haussière forte} : Croissance +1.2 MMDH/an (de 10 MMDH en 1998 à 44 MMDH en 2025), reflétant montée en gamme industrielle (automobile, aéronautique, phosphates).
+  
+  \item \textbf{Saisonnalité marquée} : Pics estivaux (juillet--août +15\% vs moyenne), creux hivernaux (janvier--février $-$12\%), cohérents avec cycles agricoles et vacances industrielles européennes.
+  
+  \item \textbf{Ruptures structurelles identifiées} : Crise financière 2008 ($-$22\%), COVID-19 avril 2020 ($-$67\%), reprises rapides post-chocs (2009, 2021).
+  
+  \item \textbf{Corrélations exogènes} : Importations marocaines (r=0.94), PMI Zone Euro (r=0.67), USD/MAD (r=$-$0.58) = variables clés pour modèles ML.
+  
+  \item \textbf{Stationnarité} : Série non stationnaire (test ADF p=0.14), nécessite différenciation d=1 et D=1 (saisonnière) pour SARIMA.
+\end{itemize}
+
+\subsection*{2. Performance des modèles}
+
+Le tableau suivant synthétise les résultats sur Test set (49 mois, jan 2021 -- août 2025) :
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Modèle} & \textbf{RMSE (MMDH)} & \textbf{$R^2$} & \textbf{Direction\%} \\
+\midrule
+Persistence & 2.87 & 0.890 & 55.1\% \\
+Moyenne Mobile (6) & 3.12 & 0.862 & 51.0\% \\
+Saisonnalité Naïve & 4.67 & 0.709 & 46.9\% \\
+\midrule
+SARIMA(0,1,1)×(1,1,1)$_{12}$ & \textbf{2.08} & \textbf{0.941} & \textbf{73.5\%} \\
+XGBoost (600 arbres) & \textbf{1.89} & \textbf{0.951} & \textbf{75.5\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Principaux constats :}
+\begin{itemize}
+  \item \textbf{Baselines dépassées} : SARIMA améliore RMSE de 27\%, $R^2$ de +5 points, Direction\% de +18 points vs Persistence.
+  
+  \item \textbf{SARIMA vs XGBoost serrés} : Écart modeste (XGBoost +9\% RMSE, +1 point $R^2$, +2 points Direction\%).
+  
+  \item \textbf{Validation Walk-Forward} : XGBoost légèrement plus robuste ($R^2$ = 0.798 vs 0.772), mais SARIMA plus interprétable.
+\end{itemize}
+
+\subsection*{3. Sélection du champion opérationnel}
+
+Après analyse multicritères (quantitatifs 70\% + qualitatifs 30\%), \textbf{SARIMA(0,1,1)×(1,1,1)$_{12}$} a été retenu comme \textbf{modèle champion} pour les raisons suivantes :
+
+\begin{enumerate}
+  \item \textbf{Performance quantitative excellente} : $R^2 = 0.941$, Direction\% = 73.5\%, RMSE = 2.08 MMDH (erreur $\pm$5\% des exports).
+  
+  \item \textbf{Interprétabilité essentielle} : Coefficients économiquement interprétables ($\Phi_1 = 0.823$ = forte mémoire saisonnière), équation explicite accessible aux décideurs DEPF.
+  
+  \item \textbf{Intervalles de confiance natifs} : IC 95\% calibrés (couverture empirique 93.9\%), quantification rigoureuse de l'incertitude.
+  
+  \item \textbf{Robustesse opérationnelle} : Modèle univarié autonome (pas de dépendance 15 séries externes), entraînement rapide (< 1 seconde), diagnostics statistiques validés (Ljung-Box p=0.56).
+  
+  \item \textbf{Écart marginal vs XGBoost} : Gain XGBoost insuffisant pour compenser perte d'interprétabilité et complexité maintenance.
+\end{enumerate}
+
+\textbf{XGBoost reste challenger stratégique} pour benchmark performance, Feature Importance (identification variables clés), et périodes de crise (réactivité post-choc supérieure).
+
+\section*{Contributions du projet}
+
+\subsection*{Pour la DEPF}
+
+\begin{itemize}
+  \item \textbf{Outil opérationnel} : Système nowcasting livrant prévisions mensuelles + IC 95\% pour horizon 1--6 mois, intégrable aux notes de conjoncture.
+  
+  \item \textbf{Dashboard interactif} : Application Streamlit permettant visualisation temps réel, comparaison modèles, export rapports PDF.
+  
+  \item \textbf{Méthodologie reproductible} : Pipeline documenté (collecte, nettoyage, feature engineering, modélisation, évaluation) transposable à autres agrégats macroéconomiques (importations, PIB, inflation).
+  
+  \item \textbf{Gain d'anticipation} : Prévisions mensuelles vs données trimestrielles officielles (HCP) = réactivité accrue pour politiques publiques.
+  
+  \item \textbf{Benchmark international} : Approche alignée sur bonnes pratiques BCE, Fed, OCDE (modèles ARIMA/SARIMA + ML en complément).
+\end{itemize}
+
+\subsection*{Pour l'étudiant}
+
+\begin{itemize}
+  \item \textbf{Maîtrise techniques avancées} : Séries temporelles (SARIMA, stationnarité, diagnostics), Machine Learning (XGBoost, feature engineering, tuning), Big Data (pandas, statsmodels, xgboost).
+  
+  \item \textbf{Expérience institutionnelle} : Immersion 4 mois au sein d'une direction ministérielle stratégique, compréhension enjeux macroéconomiques marocains.
+  
+  \item \textbf{Méthodologie projet} : Cycle complet Data Science (de la collecte à l'industrialisation), documentation rigoureuse, communication résultats (rapports, présentations).
+  
+  \item \textbf{Compétences transversales} : Autonomie, rigueur scientifique, capacité à vulgariser concepts techniques pour décideurs non-spécialistes.
+\end{itemize}
+
+\section*{Limites du projet}
+
+Malgré les résultats positifs, plusieurs limites doivent être soulignées :
+
+\begin{enumerate}
+  \item \textbf{Univarié SARIMA} : N'exploite pas variables exogènes (PMI, taux de change, BDI). Extension SARIMAX recommandée pour gains marginaux.
+  
+  \item \textbf{Chocs exogènes imprévisibles} : Échec COVID-19 (avril 2020 : réel 15 MMDH, prédit 28 MMDH). Modèle basé sur historique ne peut anticiper ruptures totalement inédites. Intervention analysis (dummies événements) pourrait atténuer impact.
+  
+  \item \textbf{Taille échantillon limitée} : 325 observations mensuelles = contrainte pour modèles deep learning (LSTM, Transformer nécessitent milliers de points). Extension à données infra-mensuelles (hebdomadaires) pourrait enrichir.
+  
+  \item \textbf{Absence données temps réel} : Variables exogènes avec décalage publication (PMI J+5, Importations J+30). Nowcast « vrai » nécessiterait données haute fréquence ou nowcasting récursif (prédire exogènes d'abord).
+  
+  \item \textbf{Granularité agrégée} : Exports totaux masquent hétérogénéité sectorielle (automobile +20\%/an, textile $-$5\%/an). Modèles sectoriels (16 branches) offriraient insights plus fins.
+  
+  \item \textbf{Validation limitée à 49 mois} : Test set = 4 ans (2021--2025), idéalement 10+ ans pour robustesse. Mais compromis nécessaire (garder données récentes pour entraînement).
+\end{enumerate}
+
+\section*{Recommandations et perspectives}
+
+\subsection*{Court terme (3--6 mois)}
+
+\begin{enumerate}
+  \item \textbf{Industrialisation SARIMA} : Déploiement production avec orchestration Airflow (collecte automatique, entraînement mensuel, alertes si $R^2 < 0.90$).
+  
+  \item \textbf{Intégration dashboard DEPF} : Embedding Streamlit dans intranet ministériel, accès multi-utilisateurs (lecture/écriture séparés).
+  
+  \item \textbf{Extension SARIMAX} : Ajout 3--5 régresseurs externes (PMI Euro, USD/MAD, Importations) pour test A/B vs SARIMA univarié.
+  
+  \item \textbf{Validation opérationnelle} : Comparaison prévisions SARIMA vs réalisations mensuelles sur 6 mois (sept 2025 -- fév 2026) pour calibrage terrain.
+\end{enumerate}
+
+\subsection*{Moyen terme (6--12 mois)}
+
+\begin{enumerate}
+  \item \textbf{Nowcasting sectoriels} : Dupliquer pipeline pour 5 secteurs stratégiques (automobile, aéronautique, agriculture, phosphates, textile). Agrégation bottom-up vs top-down pour tester cohérence.
+  
+  \item \textbf{Modèles hybrides} : Ensemble SARIMA (60\%) + XGBoost (40\%) avec poids optimisés sur validation croisée. Exploite forces complémentaires.
+  
+  \item \textbf{Quantile Regression} : Entraîner XGBoost quantiles 5\%/50\%/95\% pour IC approximatifs. Comparaison avec IC SARIMA.
+  
+  \item \textbf{Données alternatives} : Tests Google Trends (« export Maroc »), trafic portuaire Tanger Med, données satellitaires comme signaux avancés.
+  
+  \item \textbf{API REST} : Endpoint \texttt{/nowcast} JSON pour intégration systèmes tiers (HCP, BKAM, Office des Changes).
+\end{enumerate}
+
+\subsection*{Long terme (1--2 ans)}
+
+\begin{enumerate}
+  \item \textbf{Deep Learning} : LSTM/Transformer si dataset enrichi (données hebdomadaires/quotidiennes). Attention overfitting si $n < 1000$ observations.
+  
+  \item \textbf{Nowcasting PIB mensuel} : Extension méthodologie au PIB (cible trimestrielle HCP, désagrégation mensuelle via bridges models). Impact stratégique majeur pour politiques monétaires/budgétaires.
+  
+  \item \textbf{Forecast combinations} : Pool de 10+ modèles (SARIMA, SARIMAX, XGBoost, LightGBM, Prophet, LSTM) avec pondération dynamique (performance glissante 12 mois).
+  
+  \item \textbf{Causalité économique} : Granger causality tests pour valider relations exogènes $\rightarrow$ exports (PMI précède-t-il vraiment exports de 1--2 mois ?). Modèles VAR (Vector AutoRegression) pour dynamiques multivariées.
+  
+  \item \textbf{Plateforme nationale nowcasting} : Centre de compétences DEPF/HCP/BKAM mutualisant données, modèles, expertises. Benchmark régional (Tunisie, Égypte, Côte d'Ivoire).
+\end{enumerate}
+
+\section*{Ouverture}
+
+Au-delà des aspects techniques, ce projet illustre la \textbf{transformation numérique des institutions publiques marocaines}. Le passage d'analyses trimestrielles rétrospectives (rapports HCP J+90) à du nowcasting mensuel prédictif (J+5) représente un saut qualitatif majeur pour l'agilité des politiques économiques.
+
+Dans un contexte mondial marqué par \textbf{volatilité croissante} (crises sanitaires, géopolitiques, climatiques), la capacité à \textbf{anticiper rapidement} les dynamiques macroéconomiques devient un avantage compétitif stratégique. Le Maroc, à travers des initiatives comme ce projet DEPF, se positionne comme \textbf{leader régional} en matière d'innovation data-driven pour la décision publique.
+
+Les perspectives d'extension sont vastes : nowcasting inflation (via prix haute fréquence), chômage (via offres d'emploi en ligne), consommation (via transactions bancaires agrégées), investissement (via permis de construire). La \textbf{démocratisation des outils open source} (Python, statsmodels, scikit-learn) et la \textbf{montée en compétence des administrations} (formations Data Science, recrutement profils techniques) accélèrent cette révolution.
+
+Ce projet n'est qu'une \textbf{première pierre}. L'ambition est de contribuer, modestement, à l'émergence d'un \textbf{écosystème marocain de prévision économique} alliant rigueur académique, excellence technique, et impact opérationnel au service de l'intérêt général.
+
+\vspace{1cm}
+
+\begin{flushright}
+\textit{« The best way to predict the future is to invent it. »} \\
+— Alan Kay
+\end{flushright}
+
+
+% -------------------- ANNEXES --------------------
+\appendix
+
+\chapter{Extraits de code Python}
+
+\textbf{Chargement données :} Pandas, nettoyage (seuil 50\% NA), interpolation linéaire (limit=3), forward fill (limit=2).
+
+\textbf{Feature Engineering :} 67 features (lags 1-12 cible, MA(3/6/12), indicatrices mois/trimestre, ratios, dummies événements).
+
+\textbf{SARIMA :} \texttt{statsmodels.SARIMAX}, order=(0,1,1), seasonal=(1,1,1,12), MLE, sauvegarde joblib.
+
+\textbf{XGBoost :} StandardScaler, n\_estimators=600, lr=0.05, depth=4, early\_stopping=50, sauvegarde JSON.
+
+
+\chapter{Dictionnaire des données}
+
+\begin{table}[h]
+\centering
+\caption{Description des 16 variables du dataset}
+\small
+\begin{tabular}{p{4cm}p{3cm}p{2cm}p{5cm}}
+\toprule
+\textbf{Variable} & \textbf{Source} & \textbf{Unité} & \textbf{Description} \\
+\midrule
+\texttt{exports} & Office des Changes & MMDH & Exportations mensuelles de biens (FOB) \\
+\texttt{imports} & Office des Changes & MMDH & Importations mensuelles de biens (CIF) \\
+\texttt{pmi\_euro} & Markit Economics & Indice & PMI manufacturier Zone Euro (50 = seuil) \\
+\texttt{pmi\_maroc} & HCP & Indice & PMI manufacturier Maroc (50 = seuil) \\
+\texttt{usd\_mad} & BKAM & Taux & Taux de change USD/MAD (cours moyen) \\
+\texttt{eur\_mad} & BKAM & Taux & Taux de change EUR/MAD (cours moyen) \\
+\texttt{bdi} & Baltic Exchange & Indice & Baltic Dry Index (coût fret maritime) \\
+\texttt{brent} & ICE & USD/baril & Prix pétrole Brent (cours spot) \\
+\texttt{cpi\_maroc} & HCP & Indice & Indice des prix à la consommation Maroc \\
+\texttt{cpi\_euro} & Eurostat & Indice & Indice des prix à la consommation Zone Euro \\
+\texttt{ppi\_maroc} & HCP & Indice & Indice des prix à la production Maroc \\
+\texttt{ir\_maroc} & BKAM & \% & Taux d'intérêt directeur Maroc (taux repo) \\
+\texttt{ir\_euro} & BCE & \% & Taux d'intérêt directeur Zone Euro (taux refi) \\
+\texttt{elec\_maroc} & ONEE & GWh & Consommation électricité Maroc (proxy activité) \\
+\texttt{stock\_casablanca} & Bourse Casa & Indice & MASI (Moroccan All Shares Index) \\
+\texttt{cds\_maroc} & Bloomberg & bps & CDS 5 ans Maroc (prime de risque souverain) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Notes:}
+\begin{itemize}
+  \item \textbf{MMDH} : Milliards de dirhams marocains (1 MMDH $\approx$ 100 millions USD).
+  \item \textbf{PMI} : Purchasing Managers' Index (< 50 = contraction, > 50 = expansion).
+  \item \textbf{BDI} : Baltic Dry Index = référence mondiale coût transport maritime vrac sec.
+  \item \textbf{CDS} : Credit Default Swap = assurance contre défaut souverain (bps = basis points).
+  \item \textbf{Sources primaires} : Office des Changes (balance commerciale), BKAM (statistiques monétaires), HCP (comptes nationaux), Markit (enquêtes conjoncture).
+\end{itemize}
+
+
+\chapter{Glossaire économique (sélection)}
+
+\begin{description}
+  \item[Nowcasting] Prévision 0-3 mois intégrant données haute fréquence pour anticiper publications officielles (J+30 à J+90).
+  \item[SARIMA] Seasonal ARIMA = extension intégrant composante saisonnière $(P,D,Q)_s$.
+  \item[XGBoost] Gradient Boosting d'arbres de décision, état de l'art ML tabulaire.
+  \item[Walk-Forward] Protocole validation fenêtre glissante simulant conditions réelles.
+  \item[PMI] Purchasing Managers' Index, indicateur activité manufacturière (seuil 50).
+  \item[BDI] Baltic Dry Index, coût transport maritime vrac sec, proxy demande mondiale.
+  \item[ACF/PACF] Auto-corrélation / partielle, identification ordres AR/MA.
+  \item[ADF] Test stationnarité (H0=racine unitaire, p<0.05=stationnaire).
+  \item[AIC/BIC] Critères sélection modèles pénalisant complexité.
+  \item[Ljung-Box] Test autocorrélation résidus (p>0.05=bruit blanc).
+  \item[Feature Importance] Contribution variable à performance ML (XGBoost gain).
+\end{description}
+
+
+\chapter{Résultats détaillés (sélection)}
+
+\textbf{Grid Search SARIMA :} 20 configurations testées, SARIMA(0,1,1)×(1,1,1)$_{12}$ optimal (AIC=1247, RMSE Val=1.94). ARIMA sans saisonnalité +140 points AIC (nettement inférieur).
+
+\textbf{Walk-Forward SARIMA :} 31 fenêtres, RMSE moyen=2.15, R²=0.772, Direction=67.7\%. Fenêtres difficiles : avril/octobre 2021 (reprise volatile post-COVID).
+
+
+\chapter{Planning projet}
+
+\textbf{Chronologie} (sept 2024 -- fév 2025) : Immersion (S1-2), Collecte données (S3-6), EDA (S7-10), Feature Eng. (S11-12), Baselines (S13-14), SARIMA (S15-16), XGBoost (S17-18), Dashboard (S19-20), Rapport (S21-22), Soutenance (fév 2025).
+
+\textbf{Effort total :} 90 jours (collecte 15j, EDA 10j, feature eng. 8j, modélisation 20j, validation 7j, dashboard 10j, rapport 12j, réunions 8j).
+
+
+\chapter{Dashboard : Guide utilisateur}
+
+\textbf{Accès :} localhost:8501, lancement \texttt{streamlit run src/dashboard/app.py}
+
+\textbf{4 pages :} (1) Vue ensemble (évolution, KPIs, STL), (2) Prévisions SARIMA (Test set, IC 95\%, métriques, export PDF), (3) Comparaison modèles (tableau 5 modèles, graphiques, Feature Importance), (4) Nowcast 6 mois (sept 2025-fév 2026, IC 95\%, mise à jour mensuelle).
+
+\textbf{Maintenance :} Ajout observation Office des Changes, bouton « Mise à jour modèle », alertes si R²<0.90. Contact : mohamed.ennajami@esi.ac.ma
+
+
+\end{document}

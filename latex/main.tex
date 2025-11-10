@@ -1,0 +1,243 @@
+% !TEX TS-program = pdflatex
+% Rapport PFA — ESI Rabat — Année 2024/2025
+\documentclass[12pt,a4paper]{report}
+
+% -------------------- Packages & Setup --------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{csquotes}
+\usepackage{geometry}
+\geometry{
+  a4paper,
+  left=2.5cm, right=2.5cm,
+  top=2.0cm, bottom=2.5cm
+}
+\usepackage{setspace}
+\onehalfspacing % 1 ou 1.5 accepté — ici 1.5 pour lisibilité
+
+\usepackage{graphicx}
+\graphicspath{{figures/}{images/}}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=false, % liens non colorés (exigence NB)
+  pdfauthor={Mohamed Ennajami},
+  pdftitle={Nowcasting des Exportations Marocaines — Rapport PFA},
+  pdfsubject={Direction des Études et des Prévisions Financières (DEPF)},
+  pdfkeywords={Nowcasting, Exportations, SARIMA, XGBoost, Maroc}
+}
+\usepackage{cleveref}
+\usepackage{csvsimple}   % pour charger des tableaux depuis CSV
+\usepackage{acronym}     % liste d’abréviations simple
+
+% Bibliographie (biblatex)
+\usepackage[
+  backend=biber,
+  style=authoryear,
+  sorting=nyt,
+  giveninits=true,
+  uniquename=false
+]{biblatex}
+\addbibresource{references.bib}
+
+% Numérotation en romain pour préliminaires
+\newcommand{\frontmatter}{\pagenumbering{roman}}
+\newcommand{\mainmatter}{\clearpage\pagenumbering{arabic}}
+
+% Commandes pratiques
+\newcommand{\projecttitle}{Nowcasting des Exportations Marocaines : De l’analyse exploratoire au nowcast opérationnel}
+\newcommand{\studentname}{Mohamed Ennajami}
+\newcommand{\schoolname}{École des Sciences de l’Information (ESI) — Rabat, Maroc}
+\newcommand{\hostorg}{Direction des Études et des Prévisions Financières (DEPF)}
+\newcommand{\supervisors}{M. Brahim HASSNAOUI \\ Mme Ihsane KABBAJ}
+\newcommand{\academicyear}{2024/2025}
+\newcommand{\internperiod}{Du 01/07/2025 au 01/08/2025}
+
+% -------------------- Page de garde --------------------
+\begin{document}
+\frontmatter
+\begin{titlepage}
+  \centering
+  {\large \schoolname \par}
+  \vspace{1cm}
+  {\Large Rapport de Projet de Fin d’Année (PFA) \par}
+  \vspace{1cm}
+  {\huge\bfseries \projecttitle \par}
+  \vspace{1.5cm}
+  {\Large \textbf{Étudiant:} \studentname \par}
+  \vspace{0.5cm}
+  {\Large \textbf{Organisme d’accueil:} \hostorg \par}
+  \vspace{0.5cm}
+  {\Large \textbf{Encadrants:} \par \supervisors \par}
+  \vfill
+  {\Large Année universitaire \academicyear \par}
+  \vspace{0.3cm}
+  {\Large Période de stage: \internperiod \par}
+  \vspace{1.5cm}
+  \rule{0.6\textwidth}{0.4pt}\par
+  \vspace{0.3cm}
+  {\small Ce rapport est présenté dans le cadre du PFA. Toute reproduction doit citer la source. \par}
+\end{titlepage}
+
+% -------------------- Remerciements --------------------
+\chapter*{Remerciements}
+Je tiens à exprimer ma profonde gratitude à l’\hostorg{} pour son accueil, ainsi qu’à mes encadrants, \supervisors{}, pour leurs conseils, leur disponibilité et leur bienveillance. Mes remerciements vont également à l’équipe pédagogique de l’\schoolname{} pour l’accompagnement tout au long de l’année.
+
+% -------------------- Résumé --------------------
+\chapter*{Résumé}
+Ce travail propose un dispositif de \emph{nowcasting} des exportations marocaines mensuelles afin d’anticiper les publications officielles souvent disponibles avec délai. Après une analyse exploratoire, nous construisons et comparons plusieurs approches (ARIMA/SARIMA et apprentissage automatique) selon des protocoles de validation (séparation temporelle, test, et validation \emph{walk-forward}). Le modèle champion sélectionné est ensuite ré-entraîné sur l’ensemble des données disponibles pour fournir un nowcast opérationnel. Un tableau de bord (Streamlit) est livré pour une utilisation métier.
+
+\textbf{Mots-clés:} Nowcasting, Séries temporelles, SARIMA, XGBoost, Exportations, Maroc.
+
+% -------------------- Table des matières & Listes --------------------
+\tableofcontents
+\listoftables
+\listoffigures
+
+% -------------------- Liste des abréviations --------------------
+\chapter*{Liste des abréviations}
+\begin{acronym}[XXXXXXXX]
+  \acro{DEPF}{Direction des Études et des Prévisions Financières}
+  \acro{ESI}{École des Sciences de l’Information}
+  \acro{SARIMA}{Seasonal AutoRegressive Integrated Moving Average}
+  \acro{ARIMA}{AutoRegressive Integrated Moving Average}
+  \acro{PMI}{Purchasing Managers’ Index}
+  \acro{BDI}{Baltic Dry Index}
+  \acro{CPI}{Consumer Price Index}
+  \acro{RMSE}{Root Mean Squared Error}
+  \acro{MAE}{Mean Absolute Error}
+  \acro{MAPE}{Mean Absolute Percentage Error}
+  \acro{R2}{$R^2$ — Coefficient de détermination}
+  \acro{USD/MAD}{Taux de change Dollar/Dirham}
+  \acro{EUR/MAD}{Taux de change Euro/Dirham}
+\end{acronym}
+
+% ==================== Corps du rapport ====================
+\mainmatter
+
+% -------------------- Introduction --------------------
+\chapter{Introduction}
+Les indicateurs macroéconomiques sont publiés avec un délai qui limite la réactivité des décideurs publics. Dans ce contexte, le \emph{nowcasting} vise à estimer la valeur courante d’une variable d’intérêt, ici les exportations marocaines mensuelles, avant la diffusion officielle. 
+
+\textbf{Problématique.} Comment produire, de manière robuste et opérationnelle, une estimation à très court terme des exportations marocaines mensuelles à partir d’indicateurs disponibles en temps quasi-réel?
+
+\textbf{Objectifs.}
+(i) Constituer un corpus de données multi-sources (Office des Changes, Banque centrale, agrégateurs économiques, marchés financiers) et assurer leur qualité; (ii) Concevoir et comparer des modèles de nowcasting (ARIMA/SARIMA vs apprentissage automatique) selon un protocole reproductible; (iii) Sélectionner un modèle champion et industrialiser un nowcast via un tableau de bord.
+
+\textbf{Contributions.}
+\begin{itemize}
+  \item Un pipeline de préparation et normalisation mensuelle.
+  \item Une évaluation contrôlée (validation, test, \emph{walk-forward}) avec des métriques standardisées.
+  \item Un tableau de bord Streamlit pour la consultation et la saisie d’exogènes.
+\end{itemize}
+
+% -------------------- Développement --------------------
+\chapter{Développement}
+
+\section{Données et sources}
+Nous mobilisons des séries mensuelles couvrant typiquement 2007–présent:
+\begin{itemize}
+  \item Exportations (\emph{Office des Changes Maroc}).
+  \item Indicateurs conjoncturels: \ac{PMI} (zone euro, Maroc), \ac{BDI}, prix du pétrole (Brent), taux de change \ac{USD/MAD} et \ac{EUR/MAD}, indices de prix (\ac{CPI}), etc.
+  \item Agrégateurs: plateformes de données économiques (ex. Trading Economics) et flux de marché (ex. TradingView).
+\end{itemize}
+Les fichiers traités et les tables consolidées sont produits par les notebooks et exportés sous \texttt{reports/tables/} du projet.
+
+\subsection{Prétraitement et \emph{feature engineering}}
+Principales opérations: alignement sur fréquence mensuelle (MS), comblement parcimonieux des valeurs manquantes, création de variables calendaires (mois/trimestre et indicatrices), construction de retards (\emph{lags}) d’exportations, normalisations éventuelles et index temporel. Les fichiers \texttt{nowcast\_features\_train/val/test.csv} décrivent les matrices finales $X$ et la cible $y$.
+
+\section{Modèles}
+\subsection{SARIMA}
+Le modèle \ac{SARIMA}$(p,d,q)\times(P,D,Q)_{12}$ capture composantes auto-régressives, intégrées et moyennes mobiles avec saisonnalité mensuelle $s=12$. Les ordres sont sélectionnés par grille sur critères d’information (AIC/BIC), puis le meilleur est retenu pour les prévisions.
+
+\subsection{SARIMAX}
+Lorsque des variables explicatives sont disponibles (exogènes $X_t$), nous utilisons \texttt{SARIMAX} pour modéliser $y_t \sim \text{SARIMA} + X_t$ et réaliser des prévisions conditionnelles aux exogènes saisis.
+
+\subsection{Apprentissage graduel (XGBoost)}
+Un gradient boosting de régression (XGBoost ou GBDT de secours) apprend une fonction $f(X_t)$ non linéaire. L’évaluation respecte la structure temporelle.
+
+\section{Protocole d’évaluation}
+Séparation en \emph{train/validation/test}, puis \emph{walk-forward} pour la stabilité. Métriques:
+\[
+\mathrm{RMSE}=\sqrt{\frac{1}{n}\sum_{i=1}^{n}(y_i-\hat y_i)^2},\quad
+\mathrm{MAE}=\frac{1}{n}\sum_{i=1}^{n}|y_i-\hat y_i|,
+\]
+\[
+\mathrm{MAPE}= \frac{100}{n}\sum_{i=1}^{n}\left|\frac{y_i-\hat y_i}{y_i}\right|,\quad
+R^2 = 1-\frac{\sum (y_i-\hat y_i)^2}{\sum(y_i-\bar y)^2},
+\]
+et le \emph{Direction \%} (taux de bonne direction des variations).
+
+\section{Résultats et sélection du champion}
+Les CSV et figures produits par les notebooks sont intégrés ci-dessous.
+
+% ---- Exemple: tableau global des métriques (charger un CSV si upload sur Overleaf) ----
+\begin{table}[h]
+  \centering
+  \caption{Synthèse des métriques (exemple — charger votre CSV sur Overleaf)}
+  \small
+  % Uploadez le fichier all_models_metrics.csv dans le dossier tables/ sur Overleaf
+  % puis décommentez la ligne suivante:
+  % \csvautotabular{tables/all_models_metrics.csv}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Modèle & RMSE & MAE & MAPE(\%) & R2 & Direction(\%) \\
+    \midrule
+    SARIMA & -- & -- & -- & -- & -- \\
+    XGBoost & -- & -- & -- & -- & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---- Figures de comparaison/forecast (placeholders sans images pour éviter erreurs) ----
+\begin{figure}[h]
+  \centering
+  \fbox{\parbox{0.9\textwidth}{\centering Placez ici votre image de comparaison des modèles.\\
+  (Uploadez figures/compare/all_models_metrics_test.png puis utilisez \texttt{\includegraphics})}}
+  \caption{Comparaison des modèles sur l’échantillon test (uploader l’image réelle).}
+  \label{fig:compare}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \fbox{\parbox{0.9\textwidth}{\centering Placez ici l’image de prévisions multi-mois du champion.\\
+  (Uploadez figures/forecast/sarima_forecast_next_6m.png puis utilisez \texttt{\includegraphics})}}
+  \caption{Prévisions multi-mois du champion (uploader l’image réelle).}
+  \label{fig:forecast}
+\end{figure}
+
+\section{Outil opérationnel (Dashboard)}
+Un tableau de bord Streamlit permet:
+(i) la visualisation de l’historique; (ii) un nowcast \ac{SARIMA} un-pas-ahead; (iii) un mode \texttt{SARIMAX} avec saisie d’exogènes; (iv) un mode XGBoost manuel. Les hyperparamètres validés dans les notebooks guident le refit opérationnel sur données à jour.
+
+% -------------------- Conclusion --------------------
+\chapter{Conclusion}
+Ce travail démontre la faisabilité d’un nowcast opérationnel des exportations marocaines avec un modèle saisonnier parcimonieux et des alternatives d’apprentissage. Les prolongements incluent l’automatisation mensuelle de l’ingestion de données, l’intégration d’exogènes temps réel (API), et l’extension à d’autres agrégats macroéconomiques.
+
+% -------------------- Bibliographie --------------------
+\printbibliography
+
+% -------------------- Annexes --------------------
+\appendix
+\chapter{Annexes}
+\section{Catalogue des données}
+% Exemple d’inclusion CSV — uploadez le fichier et décommentez:
+% \csvautotabular{tables/data_catalog.csv}
+
+\section{Détails des grilles SARIMA}
+% \csvautotabular{tables/sarima/sarima_grid_aic.csv}
+
+\section{Rapports de nettoyage et normalisation}
+% \csvautotabular{tables/master_monthly_2007_onward.csv} % si pertinent et pas trop volumineux
+
+\end{document}

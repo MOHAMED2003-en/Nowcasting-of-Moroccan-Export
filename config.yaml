@@ -1,0 +1,38 @@
+project:
+  name: "Nowcasting Exportations Marocaines"
+  version: "1.0.0"
+  author: "Votre Nom"
+
+data:
+  raw_path: "data/raw/"
+  processed_path: "data/processed/"
+  target_variable: "exportations_totales"
+  date_column: "date"
+
+model:
+  test_size: 0.2
+  validation_size: 0.1
+  random_state: 42
+  cv_folds: 5
+
+paths:
+  models: "models/saved_models/"
+  reports: "reports/"
+  figures: "reports/figures/"
+
+external_sources:
+  trading_economics:
+    api_key: "6eef23ba6bc6427:29itdleycoay1o6"  # fournie par l'utilisateur
+    base_url: "https://api.tradingeconomics.com"
+    pmi_countries:
+      - "Morocco"
+      - "Euro Area"
+      - "Germany"
+      - "France"
+      - "Spain"
+      - "Italy"
+      - "United States"
+      - "China"
+    start_year: 2010
+    end_year: 2025
+
